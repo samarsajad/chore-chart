@@ -74,6 +74,25 @@ test('calendar uses household timezone; due and evening reminders skip completed
   for (const time of ['10:30', '19:30']) assert.equal(reminderTimes.has(time), false);
 });
 
+test('CORS allows configured origins with whitespace, casing, or trailing slashes', async t => {
+  const store = await createStore({});
+  const { app } = createApp({
+    store, timezone: 'Asia/Kolkata',
+    frontendOrigin: ' , HTTPS://CHORE-CHART-TAWNY.VERCEL.APP/// , http://localhost:5173/ , ',
+  });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}/api/week`;
+  for (const origin of ['https://chore-chart-tawny.vercel.app', 'http://localhost:5173']) {
+    const response = await fetch(url, { headers: { Origin: origin } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('access-control-allow-origin'), origin);
+  }
+  const response = await fetch(url, { headers: { Origin: 'https://chore-chart-tawny.vercel.app.example.com' } });
+  assert.equal(response.headers.get('access-control-allow-origin'), null);
+});
+
 test('HTTP schedule, complete/undo, and per-device subscription/test delivery', async t => {
   const store = await createStore({});
   const sent = [];
