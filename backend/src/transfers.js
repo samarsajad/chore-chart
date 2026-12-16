@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { addDays, isDate, people, scheduleDay } from './schedule.js';
+import { addDays, choreCategory, isDate, people, scheduleDay } from './schedule.js';
 
 const key = ({ date, id }) => `${date}/${id}`;
 const instance = ({ date, id, title }) => ({ date, id, title });
@@ -21,7 +21,7 @@ export async function allocatePaybacks(records, completions, today) {
     const start = tomorrow > record.chore.date ? tomorrow : addDays(record.chore.date, 1);
     const end = addDays(start, 13);
     const completed = new Set((await completions(start, end)).map(key));
-    const category = scheduleDay(record.chore.date).find(chore => chore.id === record.chore.id).category;
+    const category = choreCategory(record.chore.id);
     const choices = [];
     for (let date = start; date <= end; date = addDays(date, 1)) {
       choices.push(...scheduleDay(date).filter(chore =>

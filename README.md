@@ -8,10 +8,13 @@ A shared, mobile-friendly checklist with a Today view, a Monday–Sunday calenda
 | --- | --- |
 | Every day | Make breakfast, wash utensils, take the cat out of bed, feed the cat, clean the litter box, put the cat to bed |
 | Monday, Wednesday, Friday | Cook one big meal |
-| Monday, Wednesday, Friday | Clean the hall, kitchen, and bedroom. One person cleans all three rooms that day. |
-| Tuesday, Thursday, Saturday | Buy groceries from the market and clean the bathroom. One person shops; the other cleans the bathroom. |
+| Monday, Wednesday, Friday | Clean the hall, kitchen, and bedroom. The bedroom can have a different assignee from the hall and kitchen. |
+| Tuesday, Thursday, Saturday | Buy groceries from the market. |
+| Tuesday, Saturday | Clean the bathroom: Mufasir on Tuesday, Samar on Saturday. |
 
-Assigned daily chores alternate within the week, and room cleaning alternates on cleaning days. The entire chart swaps people the next week. One person has 31 assigned checkmarks and the other has 29 each week; over two weeks, each has 60 assigned checkmarks and the same mix of chores. Each room has its own checkmark and due time.
+**Fixed every week:** Samar makes breakfast Monday, Wednesday, Friday, and Sunday; Mufasir makes it on the other days. Whoever isn't making breakfast washes utensils. Samar cooks the big meal on Monday and Friday; Mufasir cooks it on Wednesday. Mufasir cleans the hall and kitchen on Monday and Friday; Samar cleans them on Wednesday. Samar takes the cat out of bed every morning, and Mufasir puts the cat to bed every night.
+
+Feeding the cat, cleaning the litter box, cleaning the bedroom, and grocery shopping keep their existing two-week rotation. Each room has its own checkmark and due time.
 
 ## Transfer chores on a tired day
 
@@ -75,10 +78,10 @@ All times use the household timezone (Asia/Kolkata by default). Reminders go to 
 | Time | Reminder |
 | --- | --- |
 | 8:00 AM | Morning summary of unfinished chores, including breakfast for the person assigned to make it (daily, one notification) |
-| 9:00 AM | Take the cat out of bed or feed the cat (daily, each goes to its own assignee) |
+| 9:00 AM | Take the cat out of bed and feed the cat (daily; grouped if assigned to the same person) |
 | 1:00 PM | Wash utensils (Saturday and Sunday) |
 | 3:00 PM | Clean the bedroom (Monday, Wednesday, Friday) |
-| 4:00 PM | Clean the hall and kitchen (Monday, Wednesday, Friday) or the bathroom (Tuesday, Thursday, Saturday) |
+| 4:00 PM | Clean the hall and kitchen (Monday, Wednesday, Friday) or the bathroom (Tuesday, Saturday) |
 | 6:30 PM | Cook a big meal (Monday, Wednesday, Friday) |
 | 7:00 PM | Buy groceries from the market (Tuesday, Thursday, Saturday) |
 | 8:30 PM | Wash utensils (Monday–Friday) |

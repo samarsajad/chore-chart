@@ -26,51 +26,35 @@ test('PostgreSQL initialization reports an error if the server never completes t
   await assert.rejects(createStore({ databaseUrl }), /PostgreSQL initialization failed \(connection timed out\)/);
 });
 
-test('weekly menu, daily rotation and two-week balance', () => {
+test('fixed weekly splits preserve the four existing rotating chores', () => {
   const start = '2025-01-06';
-  const week = Array.from({ length: 7 }, (_, i) => scheduleDay(addDays(start, i)));
-  const counts = new Map();
-  const totals = Array.from({ length: 2 }, () => Object.fromEntries(people.map(person => [person, 0])));
-  const cleaners = [];
-  for (const [i, chores] of week.entries()) {
-    const rooms = chores.filter(chore => /^(hall|kitchen|bedroom)(-|$)/.test(chore.id));
-    if ([0, 2, 4].includes(i)) {
-      assert.deepEqual(rooms.map(chore => chore.id).sort(), ['bedroom', 'hall', 'kitchen']);
-      assert.equal(new Set(rooms.map(chore => chore.person)).size, 1);
-      cleaners.push(rooms[0].person);
-    } else {
-      assert.equal(rooms.length, 0);
+  const [M, S] = people;
+  const fixed = {
+    breakfast: [S, M, S, M, S, M, S],
+    utensils: [M, S, M, S, M, S, M],
+    'cat-up': Array(7).fill(S),
+    'cat-bed': Array(7).fill(M),
+    'big-meal': [S, null, M, null, S, null, null],
+    hall: [M, null, S, null, M, null, null],
+    kitchen: [M, null, S, null, M, null, null],
+    bathroom: [null, M, null, null, null, S, null],
+  };
+  const rotating = {
+    'feed-cat': [S, M, S, M, S, M, S],
+    litter: [M, S, M, S, M, S, M],
+    bedroom: [M, null, S, null, M, null, null],
+    groceries: [null, S, null, M, null, S, null],
+  };
+  for (let phase = 0; phase < 2; phase++) {
+    const week = Array.from({ length: 7 }, (_, i) => scheduleDay(addDays(start, phase * 7 + i)));
+    assert.deepEqual(new Set(week.flat().map(chore => chore.id)), new Set(Object.keys({ ...fixed, ...rotating })));
+    for (const [id, assignments] of Object.entries({ ...fixed, ...rotating })) {
+      const expected = phase && Object.hasOwn(rotating, id)
+        ? assignments.map(person => person === null ? null : person === M ? S : M) : assignments;
+      assert.deepEqual(week.map(day => day.find(chore => chore.id === id)?.person ?? null), expected, id);
     }
-    const bathroom = chores.find(({ id }) => id === 'bathroom');
-    const market = chores.find(({ id }) => id === 'groceries');
-    if (market) {
-      assert.ok(bathroom);
-      assert.notEqual(bathroom.person, market.person);
-    } else {
-      assert.equal(bathroom, undefined);
-    }
-    for (const chore of chores) {
-      const next = scheduleDay(addDays(start, i + 7)).find(({ id }) => id === chore.id);
-      assert.ok(next);
-      counts.set(chore.id, (counts.get(chore.id) ?? 0) + 1);
-      assert.notEqual(chore.person, next.person);
-      totals[0][chore.person]++;
-      totals[1][next.person]++;
-    }
-    if (i < 6) {
-      const next = week[i + 1].find(({ id }) => id === 'breakfast');
-      assert.notEqual(chores.find(({ id }) => id === 'breakfast').person, next.person);
-    }
+    assert.equal(week.flat().length, 59);
   }
-  assert.deepEqual(Object.fromEntries(counts), {
-    breakfast: 7, 'feed-cat': 7, litter: 7, utensils: 7, 'cat-bed': 7, 'cat-up': 7,
-    'big-meal': 3, groceries: 3,
-    hall: 3, kitchen: 3, bedroom: 3, bathroom: 3,
-  });
-  assert.deepEqual(week.flatMap((chores, day) => chores.some(({ id }) => id === 'big-meal') ? [day] : []), [0, 2, 4]);
-  assert.deepEqual(week.flatMap((chores, day) => chores.some(({ id }) => id === 'groceries') ? [day] : []), [1, 3, 5]);
-  assert.deepEqual(cleaners, ['Mufasir', 'Samar', 'Mufasir']);
-  assert.deepEqual(totals, [{ Mufasir: 31, Samar: 29 }, { Mufasir: 29, Samar: 31 }]);
   assert.equal(weekStart('2025-01-12'), start);
 });
 
@@ -83,7 +67,7 @@ test('calendar uses household timezone; due and evening reminders skip completed
   breakfast.completion = { completedBy: breakfast.person };
   assert.doesNotMatch(reminders(chores, '08:00', breakfast.person).body, /breakfast/i);
   assert.doesNotMatch(reminders(chores, '21:00', breakfast.person).body, /breakfast/i);
-  assert.match(reminders(chores, '21:00', breakfast.person).body, /put the cat to bed/i);
+  assert.match(reminders(chores, '21:00', 'Mufasir').body, /put the cat to bed/i);
   const cleaner = chores.find(({ id }) => id === 'hall').person;
   assert.deepEqual(reminders(chores, '16:00', cleaner).body.split(' · '), ['Clean the hall', 'Clean the kitchen']);
   assert.equal(reminders(chores, '15:00', cleaner).body, 'Clean the bedroom');
@@ -96,7 +80,7 @@ test('calendar uses household timezone; due and evening reminders skip completed
   for (const time of ['07:00', '07:30', '10:30', '17:00', '19:30']) assert.equal(reminderTimes.has(time), false);
 });
 
-test('schedule times and the rotating cat wake-up reminder apply to the assignee', () => {
+test('schedule times and the fixed cat wake-up and bedtime reminders apply to the assignee', () => {
   for (let i = 0; i < 7; i++) {
     const chores = scheduleDay(addDays('2025-01-06', i));
     const find = key => chores.find(({ id }) => id === key);
@@ -111,18 +95,18 @@ test('schedule times and the rotating cat wake-up reminder apply to the assignee
     const wakeUp = find('cat-up');
     assert.equal(wakeUp.time, '09:00');
     assert.ok(reminderTimes.has(wakeUp.time));
-    assert.equal(wakeUp.person, find('utensils').person);
-    assert.equal(wakeUp.person, find('litter').person);
-    const feeder = find('feed-cat').person;
-    assert.notEqual(wakeUp.person, feeder);
-    assert.equal(reminders(chores, '09:00', wakeUp.person).body, wakeUp.title);
-    assert.equal(reminders(chores, '09:00', feeder).body, 'Feed the cat');
+    assert.equal(wakeUp.person, 'Samar');
+    assert.equal(find('cat-bed').person, 'Mufasir');
+    assert.equal(find('cat-bed').time, '22:00');
+    assert.match(reminders(chores, '22:00', 'Mufasir').body, /Put the cat to bed/);
+    assert.match(reminders(chores, '09:00', wakeUp.person).body, /Take the cat out of bed/);
+    assert.ok(!reminders(chores, '09:00', 'Mufasir')?.body.includes(wakeUp.title));
     for (const time of ['08:00', '21:00']) {
       assert.ok(reminders(chores, time, wakeUp.person).body.includes(wakeUp.title));
-      assert.ok(!reminders(chores, time, feeder).body.includes(wakeUp.title));
+      assert.ok(!reminders(chores, time, 'Mufasir').body.includes(wakeUp.title));
     }
     wakeUp.completion = { completedBy: wakeUp.person };
-    assert.equal(reminders(chores, '09:00', wakeUp.person), null);
+    assert.ok(!reminders(chores, '09:00', wakeUp.person)?.body.includes(wakeUp.title));
     for (const time of ['08:00', '21:00']) assert.ok(!reminders(chores, time, wakeUp.person).body.includes(wakeUp.title));
   }
 });
@@ -189,7 +173,7 @@ test('HTTP schedule, complete/undo, and per-device subscription/test delivery', 
   assert.deepEqual(second, first);
   const wakeUpChores = await readWakeUp();
   assert.equal(wakeUpChores.length, 1);
-  assert.equal(wakeUpChores[0].person, 'Mufasir');
+  assert.equal(wakeUpChores[0].person, 'Samar');
   assert.deepEqual(wakeUpChores[0].completion, first.completion);
   assert.equal((await call(wakeUp, 'PUT', { done: false, person: people[0] })).status, 200);
   assert.equal((await readWakeUp())[0].completion, null);
@@ -230,7 +214,8 @@ test('transfers persist, reassign reminders, allocate unique paybacks and can be
   const today = localClock(new Date(), timezone).date;
   const [{ person: giver }] = scheduleDay(today);
   const receiver = people.find(person => person !== giver);
-  const chores = scheduleDay(today).filter(chore => chore.person === giver).slice(0, 2);
+  const chores = scheduleDay(today).filter(chore =>
+    chore.person === giver && !['cat-up', 'cat-bed'].includes(chore.id)).slice(0, 2);
   for (const person of people) {
     await store.saveSubscription({ id: person, person, subscription: { endpoint: `https://example.org/${person}` } });
   }
@@ -289,6 +274,19 @@ test('transfers persist, reassign reminders, allocate unique paybacks and can be
   const { transfers } = await (await call('/week')).json();
   assert.equal(transfers.length, 1);
   assert.equal(transfers[0].canCancel, false);
+
+  const oldThursday = '2025-01-09';
+  const oldBathroom = { date: oldThursday, id: 'bathroom', title: 'Clean the bathroom' };
+  assert.equal((await complete(oldBathroom, giver)).status, 400);
+  await store.chart(records => {
+    records.push({ id: 'legacy', from: giver, to: receiver, chore: oldBathroom, payback: null, reason: '' });
+  });
+  assert.equal((await loadDay(oldThursday)).find(chore => chore.id === 'bathroom').person, receiver);
+  assert.equal((await complete(oldBathroom, receiver)).status, 200);
+  assert.equal((await cancel('legacy')).status, 409);
+  assert.equal((await complete(oldBathroom, receiver, false)).status, 200);
+  assert.equal((await cancel('legacy')).status, 204);
+  assert.equal((await loadDay(oldThursday)).some(chore => chore.id === 'bathroom'), false);
 });
 
 test('taking back a chore without an allocated payback clears its pending balance without moving another chore', async () => {

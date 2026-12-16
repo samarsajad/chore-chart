@@ -30,8 +30,8 @@ export function createApp({ store, push, timezone, frontendOrigin, trustProxy = 
       const byKey = new Map(rows.map(({ date, id, ...completion }) => [`${date}/${id}`, completion]));
       const days = Array.from({ length: count }, (_, index) => {
         const date = addDays(start, index);
-        return { date, chores: scheduleDay(date).map(chore => ({
-          ...chore, ...changes.get(`${date}/${chore.id}`), completion: byKey.get(`${date}/${chore.id}`) ?? null,
+        return { date, chores: scheduleDay(date, changes).map(chore => ({
+          ...chore, completion: byKey.get(`${date}/${chore.id}`) ?? null,
         })) };
       });
       return { days, ...(includeTransfers ? { transfers: await transferLog(records, completions) } : {}) };
@@ -91,8 +91,9 @@ export function createApp({ store, push, timezone, frontendOrigin, trustProxy = 
   app.put('/api/chores/:date/:id', async (req, res) => {
     const { date, id } = req.params;
     const { done, person } = req.body ?? {};
-    if (!isDate(date) || !scheduleDay(date).some(chore => chore.id === id) ||
-        typeof done !== 'boolean' || !people.includes(person)) {
+    if (!isDate(date) || typeof done !== 'boolean' || !people.includes(person) ||
+        !(scheduleDay(date).some(chore => chore.id === id) || (id === 'bathroom' &&
+          await store.chart(records => scheduleDay(date, assignmentChanges(records)).some(chore => chore.id === id))))) {
       return res.status(400).json({ error: 'Choose a scheduled chore, a person, and a completion state.' });
     }
     if (done) return res.json({ completion: await store.complete(date, id, person) });
