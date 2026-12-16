@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
@@ -8,6 +9,22 @@ import { addDays, localClock, people, reminders, reminderTimes, scheduleDay, wee
 import { createApp } from '../src/server.js';
 import { createStore } from '../src/store.js';
 import { allocatePaybacks } from '../src/transfers.js';
+
+test('PostgreSQL initialization reports an error if the server never completes the handshake', { timeout: 9_000 }, async t => {
+  const sockets = new Set();
+  const server = createServer(socket => {
+    sockets.add(socket);
+    socket.once('close', () => sockets.delete(socket));
+  });
+  t.after(() => {
+    for (const socket of sockets) socket.destroy();
+    server.close();
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const databaseUrl = `postgresql://postgres@127.0.0.1:${server.address().port}/postgres`;
+  await assert.rejects(createStore({ databaseUrl }), /PostgreSQL initialization failed \(connection timed out\)/);
+});
 
 test('weekly menu, daily rotation and two-week balance', () => {
   const start = '2025-01-06';

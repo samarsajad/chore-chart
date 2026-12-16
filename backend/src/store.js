@@ -6,9 +6,9 @@ const completionKey = (date, id) => `${date}/${id}`;
 
 export async function createStore({ databaseUrl, dataFile }) {
   if (databaseUrl) {
-    const pool = new pg.Pool({ connectionString: databaseUrl });
+    const pool = new pg.Pool({ connectionString: databaseUrl, connectionTimeoutMillis: 5_000 });
     try {
-      await pool.query(`
+      await pool.query({ query_timeout: 10_000, text: `
         CREATE TABLE IF NOT EXISTS completions (
           chore_date text NOT NULL, chore_id text NOT NULL,
           completed_by text NOT NULL, completed_at text NOT NULL,
@@ -22,10 +22,13 @@ export async function createStore({ databaseUrl, dataFile }) {
           singleton boolean PRIMARY KEY CHECK (singleton), records jsonb NOT NULL
         );
         INSERT INTO chart_transfers VALUES (true, '[]') ON CONFLICT DO NOTHING;
-      `);
+      ` });
     } catch (error) {
       await pool.end();
-      throw error;
+      const detail = error.code ??
+        (error.message === 'Query read timeout' ? 'schema query timed out'
+          : error.message?.includes('timeout') ? 'connection timed out' : 'connection or schema query failed');
+      throw new Error(`PostgreSQL initialization failed (${detail}). Check DATABASE_URL, database availability, and schema permissions.`);
     }
     pool.on('error', error => console.error('Idle database connection error:', error.code));
     async function transact(run) {

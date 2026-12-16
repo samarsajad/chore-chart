@@ -151,6 +151,7 @@ async function main() {
   const timezone = process.env.TZ || 'Asia/Kolkata';
   localClock(new Date(), timezone);
   const push = createPush(process.env);
+  if (process.env.DATABASE_URL) console.log('Initializing PostgreSQL before starting the API');
   const store = await createStore({
     databaseUrl: process.env.DATABASE_URL,
     dataFile: fileURLToPath(new URL('../.data/chores.json', import.meta.url)),
