@@ -8,16 +8,12 @@ const daily = [
   ['cat-bed', 'Put the cat to bed', '22:00', 'cat'],
 ];
 
-const rooms = [
-  ['hall', 'the hall', '16:00'],
-  ['kitchen', 'the kitchen', '16:00'],
-  ['bedroom', 'the bedroom', '15:00'],
+const cleaningDays = [0, 2, 4];
+const cleaning = [
+  ['hall', 'Clean the hall', '16:00', 'cleaning'],
+  ['kitchen', 'Clean the kitchen', '16:00', 'cleaning'],
+  ['bedroom', 'Clean the bedroom', '15:00', 'cleaning'],
 ];
-const cleaning = rooms.flatMap(([id, room, afternoonTime]) => [
-  [`${id}-morning`, `Clean ${room} (morning)`, '10:30', 'cleaning'],
-  [id, `Clean ${room} (afternoon)`, afternoonTime, 'cleaning'],
-  [`${id}-evening`, `Clean ${room} (evening)`, '19:30', 'cleaning'],
-]);
 
 const extras = [
   { days: [0, 2, 4], assignees: [1, 0, 1], chore: ['big-meal', 'Cook a big meal', '18:30', 'cooking'] },
@@ -53,9 +49,12 @@ export function scheduleDay(date) {
   const build = ([id, title, time, category], person) => ({
     id, title, time, category, date, person: people[person],
   });
-  const cleaner = mod(weekday + phase, 2);
-  const scheduled = daily.map((chore, index) => build(chore, mod(index + cleaner + 1, 2)));
-  scheduled.push(...cleaning.map(chore => build(chore, cleaner)));
+  const scheduled = daily.map((chore, index) => build(chore, mod(index + weekday + phase + 1, 2)));
+  const cleaningSlot = cleaningDays.indexOf(weekday);
+  if (cleaningSlot !== -1) {
+    const cleaner = mod(cleaningSlot + phase, 2);
+    scheduled.push(...cleaning.map(chore => build(chore, cleaner)));
+  }
   for (const { days, assignees, chore } of extras) {
     const slot = days.indexOf(weekday);
     if (slot !== -1) scheduled.push(build(chore, mod(assignees[slot] + phase, 2)));
