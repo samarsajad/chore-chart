@@ -10,6 +10,7 @@ const daily = [
   ['litter', 'Clean the litter box', '22:00', 'cat'],
   ['cat-bed', 'Put the cat to bed', '22:00', 'cat', Array(7).fill(mufasir)],
   ['cat-up', 'Take the cat out of bed', '09:00', 'cat', Array(7).fill(samar)],
+  ['rice', 'Cook rice', '12:30', 'cooking', [samar, samar, mufasir, mufasir, samar, mufasir, samar]],
 ];
 
 const cleaningDays = [0, 2, 4];

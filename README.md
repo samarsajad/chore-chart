@@ -6,7 +6,7 @@ A shared, mobile-friendly checklist with a Today view, a Monday–Sunday calenda
 
 | When | Chores |
 | --- | --- |
-| Every day | Make breakfast, wash utensils, take the cat out of bed, feed the cat, clean the litter box, put the cat to bed |
+| Every day | Make breakfast, cook rice, wash utensils, take the cat out of bed, feed the cat, clean the litter box, put the cat to bed |
 | Monday, Wednesday, Friday | Cook one big meal |
 | Monday, Wednesday, Friday | Clean the hall, kitchen, and bedroom. The bedroom can have a different assignee from the hall and kitchen. |
 | Tuesday, Thursday, Saturday | Buy groceries from the market. |
@@ -15,6 +15,8 @@ A shared, mobile-friendly checklist with a Today view, a Monday–Sunday calenda
 **Fixed every week:** Samar makes breakfast Monday, Wednesday, Friday, and Sunday; Mufasir makes it on the other days. Whoever isn't making breakfast washes utensils. Samar cooks the big meal on Monday and Friday; Mufasir cooks it on Wednesday. Mufasir cleans the hall and kitchen on Monday and Friday; Samar cleans them on Wednesday. Samar takes the cat out of bed every morning, and Mufasir puts the cat to bed every night.
 
 Feeding the cat, cleaning the litter box, cleaning the bedroom, and grocery shopping keep their existing two-week rotation. Each room has its own checkmark and due time.
+
+Samar cooks rice on Monday, Tuesday, Friday, and Sunday. Mufasir cooks rice on Wednesday, Thursday, and Saturday. Each person has 33 assigned chores per week before transfers.
 
 ## Transfer chores on a tired day
 
@@ -79,6 +81,7 @@ All times use the household timezone (Asia/Kolkata by default). Reminders go to 
 | --- | --- |
 | 8:00 AM | Morning summary of unfinished chores, including breakfast for the person assigned to make it (daily, one notification) |
 | 9:00 AM | Take the cat out of bed and feed the cat (daily; grouped if assigned to the same person) |
+| 12:30 PM | Cook rice (daily) |
 | 1:00 PM | Wash utensils (Saturday and Sunday) |
 | 3:00 PM | Clean the bedroom (Monday, Wednesday, Friday) |
 | 4:00 PM | Clean the hall and kitchen (Monday, Wednesday, Friday) or the bathroom (Tuesday, Saturday) |

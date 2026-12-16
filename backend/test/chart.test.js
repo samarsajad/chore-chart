@@ -32,6 +32,7 @@ test('fixed weekly splits preserve the four existing rotating chores', () => {
   const fixed = {
     breakfast: [S, M, S, M, S, M, S],
     utensils: [M, S, M, S, M, S, M],
+    rice: [S, S, M, M, S, M, S],
     'cat-up': Array(7).fill(S),
     'cat-bed': Array(7).fill(M),
     'big-meal': [S, null, M, null, S, null, null],
@@ -53,7 +54,8 @@ test('fixed weekly splits preserve the four existing rotating chores', () => {
         ? assignments.map(person => person === null ? null : person === M ? S : M) : assignments;
       assert.deepEqual(week.map(day => day.find(chore => chore.id === id)?.person ?? null), expected, id);
     }
-    assert.equal(week.flat().length, 59);
+    assert.equal(week.flat().length, 66);
+    for (const person of people) assert.equal(week.flat().filter(chore => chore.person === person).length, 33);
   }
   assert.equal(weekStart('2025-01-12'), start);
 });
@@ -84,6 +86,12 @@ test('schedule times and the fixed cat wake-up and bedtime reminders apply to th
   for (let i = 0; i < 7; i++) {
     const chores = scheduleDay(addDays('2025-01-06', i));
     const find = key => chores.find(({ id }) => id === key);
+    const rice = find('rice');
+    assert.equal(rice.category, 'cooking');
+    assert.equal(rice.time, '12:30');
+    assert.ok(reminderTimes.has(rice.time));
+    assert.equal(reminders(chores, rice.time, rice.person).body, 'Cook rice');
+    assert.equal(reminders(chores, rice.time, people.find(person => person !== rice.person)), null);
     for (const [id, time] of [
       ['breakfast', '08:00'], ['litter', '22:00'], ['utensils', i < 5 ? '20:30' : '13:00'],
       ...([1, 3, 5].includes(i) ? [['groceries', '19:00']] : []),
@@ -215,7 +223,7 @@ test('transfers persist, reassign reminders, allocate unique paybacks and can be
   const [{ person: giver }] = scheduleDay(today);
   const receiver = people.find(person => person !== giver);
   const chores = scheduleDay(today).filter(chore =>
-    chore.person === giver && !['cat-up', 'cat-bed'].includes(chore.id)).slice(0, 2);
+    chore.person === giver && !['cat-up', 'cat-bed', 'rice'].includes(chore.id)).slice(0, 2);
   for (const person of people) {
     await store.saveSubscription({ id: person, person, subscription: { endpoint: `https://example.org/${person}` } });
   }
@@ -274,6 +282,17 @@ test('transfers persist, reassign reminders, allocate unique paybacks and can be
   const { transfers } = await (await call('/week')).json();
   assert.equal(transfers.length, 1);
   assert.equal(transfers[0].canCancel, false);
+
+  const rice = scheduleDay(today).find(chore => chore.id === 'rice');
+  const riceReceiver = people.find(person => person !== rice.person);
+  const movedRice = await submit([rice], rice.person);
+  assert.equal(movedRice.status, 201);
+  const { transfers: [riceTransfer] } = await movedRice.json();
+  assert.equal(riceTransfer.payback.id, 'rice');
+  assert.equal((await loadDay(today)).find(chore => chore.id === 'rice').person, riceReceiver);
+  assert.equal((await cancel(riceTransfer.id, rice.person)).status, 204);
+  assert.equal((await loadDay(today)).find(chore => chore.id === 'rice').person, rice.person);
+  assert.equal((await loadDay(riceTransfer.payback.date)).find(chore => chore.id === 'rice').person, riceReceiver);
 
   const oldThursday = '2025-01-09';
   const oldBathroom = { date: oldThursday, id: 'bathroom', title: 'Clean the bathroom' };
