@@ -14,7 +14,7 @@ const storedPerson = localStorage.getItem('chore-chart-person');
 const icons = { cooking: CookingPot, cleaning: Sparkles, cat: PawPrint, shopping: ShoppingBasket };
 const categoryNames = { cooking: 'Cooking', cleaning: 'Cleaning', cat: 'Cat care', shopping: 'Groceries' };
 const tone = (person: Person) => person === 'Mufasir' ? 'mufasir' : 'samar';
-const choreKey = ({ date, id }: Chore) => `${date}/${id}`;
+const choreKey = ({ date, id }: Pick<Chore, 'date' | 'id'>) => `${date}/${id}`;
 
 export function App() {
   const [person, setPerson] = useState<Person | null>(people.find(name => name === storedPerson) ?? null);
@@ -29,6 +29,7 @@ export function App() {
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [settings, setSettings] = useState(false);
   const [transferring, setTransferring] = useState(false);
+  const [takingBack, setTakingBack] = useState(false);
   const notifications = useNotifications(person, todayWeek);
 
   const load = useCallback(async (date: string, signal?: AbortSignal) => {
@@ -109,6 +110,31 @@ export function App() {
   const scored = showingWeek ? (week?.days.flatMap(day => day.chores) ?? []) : todaysChores;
   const eligible = scored.filter(chore => chore.date >= today && chore.person === person &&
     !chore.completion && !chore.assignment && !pending[choreKey(chore)]);
+  const transfers = week?.transfers ?? [];
+  const myTransfers = new Map(transfers.filter(record => record.from === person)
+    .map(record => [choreKey(record.chore), record]));
+
+  async function takeBack(id: string) {
+    setTakingBack(true);
+    setActionError('');
+    try {
+      await api(`/transfers/${id}`, { method: 'DELETE', body: JSON.stringify({ person }) });
+      await refreshAfterTransfer();
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not take back this chore.');
+    } finally {
+      setTakingBack(false);
+    }
+  }
+
+  function renderChore(chore: Chore, compact = false) {
+    const key = choreKey(chore);
+    const transfer = myTransfers.get(key);
+    return <ChoreRow key={key} chore={chore} compact={compact} pending={pending[key]} toggle={toggle}
+      takeBack={transfer?.canCancel && !chore.completion ? () => void takeBack(transfer.id) : undefined}
+      takeBackDisabled={takingBack || pending[key]}
+      takeBackBlocked={chore.completion ? undefined : transfer?.takeBackBlocked} />;
+  }
 
   async function refreshAfterTransfer() {
     setActionError('');
@@ -210,9 +236,7 @@ export function App() {
                 <div className="daily-grid">
                   {names.map(name => <section key={name} className="day-person" aria-label={`${name}’s chores`}>
                     <div className="card-head"><span className={`avatar ${tone(name)}`}>{name[0]}</span><h3>{name}</h3></div>
-                    {todaysChores.filter(chore => chore.person === name).map(chore => (
-                      <ChoreRow key={choreKey(chore)} chore={chore} pending={pending[choreKey(chore)]} toggle={toggle} />
-                    ))}
+                    {todaysChores.filter(chore => chore.person === name).map(chore => renderChore(chore))}
                   </section>)}
                 </div>
                 <button className="text-button week-link" onClick={() => selectView('week')}>See the full week <ArrowRight size={17} /></button>
@@ -229,14 +253,12 @@ export function App() {
                 {!loading && <div className="week-grid" aria-label="Weekly calendar">
                   {week.days.map(day => <section key={day.date} className={day.date === today ? 'week-day current-day' : 'week-day'} aria-label={dayLabel(day.date, { weekday: 'long', month: 'long', day: 'numeric' })}>
                     <div className="week-day-head"><p>{dayLabel(day.date, { weekday: 'short' })}</p><strong>{dayLabel(day.date, { day: 'numeric' })}</strong>{day.date === today && <span>Today</span>}</div>
-                    {day.chores.filter(chore => names.includes(chore.person)).map(chore => (
-                      <ChoreRow key={choreKey(chore)} chore={chore} compact pending={pending[choreKey(chore)]} toggle={toggle} />
-                    ))}
+                    {day.chores.filter(chore => names.includes(chore.person)).map(chore => renderChore(chore, true))}
                   </section>)}
                 </div>}
               </>
             )}
-            {week?.transfers?.length ? <TransferHistory transfers={week.transfers} person={person} refresh={refreshAfterTransfer} /> : null}
+            {transfers.length > 0 && <TransferHistory transfers={transfers} person={person} busy={takingBack} takeBack={id => void takeBack(id)} />}
           </section>
           <footer><PawPrint size={14} /> Small acts of care, every day. <span>Times: {week?.timezone.replaceAll('_', ' ') ?? 'Asia/Kolkata'}</span></footer>
         </div>
@@ -263,26 +285,31 @@ export function App() {
   );
 }
 
-function ChoreRow({ chore, pending, toggle, compact = false }: {
+function ChoreRow({ chore, pending, toggle, compact = false, takeBack, takeBackDisabled, takeBackBlocked }: {
   chore: Chore; pending: boolean; toggle: (chore: Chore) => void; compact?: boolean;
+  takeBack?: () => void; takeBackDisabled: boolean; takeBackBlocked?: string | null;
 }) {
   const Icon = icons[chore.category];
   const details = [
     compact ? chore.person : categoryNames[chore.category],
     timeLabel(chore.time),
   ].join(' · ');
-  return <label className={`chore-row${compact ? ' compact' : ''}${chore.completion ? ' is-done' : ''}`}>
-    {!compact && <span className={`chore-icon ${chore.category}`}><Icon size={18} /></span>}
-    <span className="chore-copy">
-      <span className="chore-title">{chore.title}</span>
-      <small>{details}</small>
-      {chore.assignment && <small className="assignment-tag">{chore.assignment.kind === 'transfer'
-        ? `From ${chore.assignment.from}` : `Payback to ${chore.person}`}</small>}
-      {chore.completion && <small title={new Date(chore.completion.completedAt).toLocaleString()}>Done by {chore.completion.completedBy}</small>}
-    </span>
-    <span className="check-control">
-      <input type="checkbox" aria-label={`${chore.title} for ${chore.person}`} checked={Boolean(chore.completion)} disabled={pending} onChange={() => toggle(chore)} />
-      <span className="check-decoration"><Check size={15} strokeWidth={3} /></span>
-    </span>
-  </label>;
+  return <div className={`chore-entry${compact ? ' compact' : ''}`}>
+    <label className={`chore-row${chore.completion ? ' is-done' : ''}`}>
+      {!compact && <span className={`chore-icon ${chore.category}`}><Icon size={18} /></span>}
+      <span className="chore-copy">
+        <span className="chore-title">{chore.title}</span>
+        <small>{details}</small>
+        {chore.assignment && <small className="assignment-tag">{chore.assignment.kind === 'transfer'
+          ? `From ${chore.assignment.from}` : `Payback to ${chore.person}`}</small>}
+        {chore.completion && <small title={new Date(chore.completion.completedAt).toLocaleString()}>Done by {chore.completion.completedBy}</small>}
+      </span>
+      <span className="check-control">
+        <input type="checkbox" aria-label={`${chore.title} for ${chore.person}`} checked={Boolean(chore.completion)} disabled={pending} onChange={() => toggle(chore)} />
+        <span className="check-decoration"><Check size={15} strokeWidth={3} /></span>
+      </span>
+    </label>
+    {takeBack && <button className="text-button take-back" disabled={takeBackDisabled} onClick={takeBack} aria-label={`Take back ${chore.title}`}>Take back</button>}
+    {takeBackBlocked && <small className="take-back">{takeBackBlocked}</small>}
+  </div>;
 }

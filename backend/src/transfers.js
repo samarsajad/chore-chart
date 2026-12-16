@@ -64,20 +64,25 @@ export async function cancelTransfer(records, completions, today, id, person) {
   if (index === -1) return { status: 404, error: 'Transfer not found for the selected person.' };
   const { chore, payback } = records[index];
   const completed = new Set((await completions(chore.date, payback?.date ?? chore.date)).map(key));
-  if (completed.has(key(chore)) || (payback && completed.has(key(payback)))) {
-    return { status: 409, error: 'A transfer can’t be cancelled after either chore is done.' };
-  }
+  const error = takeBackBlock({ chore, payback }, completed);
+  if (error) return { status: 409, error };
   records.splice(index, 1);
   await allocatePaybacks(records, completions, today);
   return {};
+}
+
+function takeBackBlock({ chore, payback }, completed) {
+  if (completed.has(key(chore))) return 'This chore is already done.';
+  if (payback && completed.has(key(payback))) return 'You’ve already done the payback for this one.';
+  return null;
 }
 
 export async function transferLog(records, completions) {
   if (!records.length) return [];
   const dates = records.flatMap(({ chore, payback }) => payback ? [chore.date, payback.date] : [chore.date]).sort();
   const completed = new Set((await completions(dates[0], dates.at(-1))).map(key));
-  return records.toReversed().map(record => ({
-    ...record,
-    canCancel: !completed.has(key(record.chore)) && (!record.payback || !completed.has(key(record.payback))),
-  }));
+  return records.toReversed().map(record => {
+    const takeBackBlocked = takeBackBlock(record, completed);
+    return { ...record, canCancel: !takeBackBlocked, takeBackBlocked };
+  });
 }

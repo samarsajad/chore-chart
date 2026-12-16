@@ -6,6 +6,7 @@ type ChoreInstance = { date: string; id: string; title: string };
 export type Transfer = {
   id: string; from: Person; to: Person; chore: ChoreInstance;
   payback: ChoreInstance | null; reason: string; canCancel: boolean;
+  takeBackBlocked?: string | null;
 };
 export type Chore = {
   id: string; title: string; time: string; category: Category;

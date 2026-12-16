@@ -17,7 +17,7 @@ Assigned daily chores alternate within the week, and room cleaning alternates on
 
 Pick your name, open **Transfer chores** in Today or Week, and select one or more of your own unfinished chores for today or later. You can add a short reason. The other person takes over those chores and gets a push alert if they’ve enabled background notifications.
 
-For each chore you hand off, you take one of the other person’s chores on a later date. The chart searches the next 14 eligible days for the same chore first, then the same category, then the earliest available chore. If there’s no match, it keeps a balance and looks again as future dates become available. **Transfers & payback balances** shows what moved and when. You can cancel your transfer before either chore is checked off; this restores the original assignments. Progress and reminders follow the updated assignments.
+For each chore you hand off, you take one of the other person’s chores on a later date. The chart searches the next 14 eligible days for the same chore first, then the same category, then the earliest available chore. If there’s no match, it keeps a balance and looks again as future dates become available. **Transfers & payback balances** shows what moved and when. If you feel up to doing a chore you handed off, choose **Take back** on that chore or in the transfer history. It restores just that chore and removes its payback or pending balance, leaving any other transfers alone. You can take it back only if neither chore has been checked off. Progress and reminders follow the updated assignments.
 
 ## Run on your computer
 

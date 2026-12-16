@@ -8,7 +8,7 @@ import test from 'node:test';
 import { addDays, localClock, people, reminders, reminderTimes, scheduleDay, weekStart } from '../src/schedule.js';
 import { createApp } from '../src/server.js';
 import { createStore } from '../src/store.js';
-import { allocatePaybacks } from '../src/transfers.js';
+import { allocatePaybacks, assignmentChanges, cancelTransfer } from '../src/transfers.js';
 
 test('PostgreSQL initialization reports an error if the server never completes the handshake', { timeout: 9_000 }, async t => {
   const sockets = new Set();
@@ -272,16 +272,33 @@ test('transfers persist, reassign reminders, allocate unique paybacks and can be
   const cancel = (id, person = giver) => call(`/transfers/${id}`, 'DELETE', { person });
   assert.equal((await cancel(first.id, receiver)).status, 404);
   await complete(first.payback, giver);
-  assert.equal((await cancel(first.id)).status, 409);
+  const paybackDone = await cancel(first.id);
+  assert.equal(paybackDone.status, 409);
+  assert.match((await paybackDone.json()).error, /already done the payback/);
+  assert.match((await (await call('/week')).json()).transfers.find(record => record.id === first.id).takeBackBlocked, /already done the payback/);
   await complete(first.payback, giver, false);
   assert.equal((await cancel(first.id)).status, 204);
   assert.equal((await loadDay(today)).find(chore => chore.id === first.chore.id).person, giver);
   assert.equal((await loadDay(first.payback.date)).find(chore => chore.id === first.payback.id).person, receiver);
+  assert.equal((await loadDay(today)).find(chore => chore.id === second.chore.id).person, receiver);
+  assert.equal((await loadDay(second.payback.date)).find(chore => chore.id === second.payback.id).person, giver);
   await complete(second.chore, receiver);
-  assert.equal((await cancel(second.id)).status, 409);
+  const choreDone = await cancel(second.id);
+  assert.equal(choreDone.status, 409);
+  assert.match((await choreDone.json()).error, /chore is already done/);
   const { transfers } = await (await call('/week')).json();
   assert.equal(transfers.length, 1);
   assert.equal(transfers[0].canCancel, false);
+});
+
+test('taking back a chore without an allocated payback clears its pending balance without moving another chore', async () => {
+  const today = '2025-01-06';
+  const chore = scheduleDay(today).find(chore => chore.id === 'hall');
+  const records = [{ id: 'pending', from: 'Mufasir', to: 'Samar', chore, payback: null }];
+  assert.equal(assignmentChanges(records).get(`${today}/hall`).person, 'Samar');
+  assert.deepEqual(await cancelTransfer(records, async () => [], today, 'pending', 'Mufasir'), {});
+  assert.equal(records.length, 0);
+  assert.equal(assignmentChanges(records).size, 0);
 });
 
 test('paybacks prefer matching category before earliest available and retry outstanding balances', async () => {

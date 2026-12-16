@@ -61,25 +61,9 @@ export function TransferDialog({ chores, person, close, refresh }: {
   </dialog>;
 }
 
-export function TransferHistory({ transfers, person, refresh }: {
-  transfers: Transfer[]; person: Person | null; refresh: () => Promise<void>;
+export function TransferHistory({ transfers, person, busy, takeBack }: {
+  transfers: Transfer[]; person: Person | null; busy: boolean; takeBack: (id: string) => void;
 }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function cancel(id: string) {
-    setBusy(true);
-    setError('');
-    try {
-      await api(`/transfers/${id}`, { method: 'DELETE', body: JSON.stringify({ person }) });
-      await refresh();
-    } catch (error) {
-      setError(error instanceof Error ? error.message : 'Could not cancel the transfer.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return <details className="transfer-history">
     <summary>Transfers &amp; payback balances ({transfers.length})</summary>
     {people.map(to => {
@@ -88,7 +72,6 @@ export function TransferHistory({ transfers, person, refresh }: {
       return <p key={to} className="notice">{to} has {remaining.length} {remaining.length === 1 ? 'chore' : 'chores'} to hand back to {remaining[0].from} when available.</p>;
     })}
     {!transfers.some(record => !record.payback) && <p className="notice">All paybacks are scheduled.</p>}
-    {error && <p className="notice error" role="alert">{error}</p>}
     <ul>
       {transfers.map(record => <li key={record.id}>
         <div>
@@ -98,7 +81,9 @@ export function TransferHistory({ transfers, person, refresh }: {
             ? `Payback to ${record.from}: ${record.payback.title} · ${dateLabel(record.payback.date)}`
             : 'Payback not scheduled yet'}</small>
         </div>
-        {person === record.from && record.canCancel && <button className="outline" disabled={busy} onClick={() => void cancel(record.id)}>Cancel transfer</button>}
+        {person === record.from && (record.canCancel
+          ? <button className="outline" disabled={busy} onClick={() => takeBack(record.id)} aria-label={`Take back ${record.chore.title}`}>Take back</button>
+          : <small>{record.takeBackBlocked}</small>)}
       </li>)}
     </ul>
   </details>;
