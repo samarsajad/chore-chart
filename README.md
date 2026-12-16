@@ -81,12 +81,11 @@ All times use the household timezone (Asia/Kolkata by default). Reminders go to 
 | --- | --- |
 | 8:00 AM | Morning summary of unfinished chores, including breakfast for the person assigned to make it (daily, one notification) |
 | 9:00 AM | Take the cat out of bed and feed the cat (daily; grouped if assigned to the same person) |
-| 12:30 PM | Cook rice (daily) |
 | 1:00 PM | Wash utensils (Saturday and Sunday) |
 | 3:00 PM | Clean the bedroom (Monday, Wednesday, Friday) |
 | 4:00 PM | Clean the hall and kitchen (Monday, Wednesday, Friday) or the bathroom (Tuesday, Saturday) |
 | 6:30 PM | Cook a big meal (Monday, Wednesday, Friday) |
-| 7:00 PM | Buy groceries from the market (Tuesday, Thursday, Saturday) |
+| 7:00 PM | Cook rice (daily) and buy groceries from the market (Tuesday, Thursday, Saturday) |
 | 8:30 PM | Wash utensils (Monday–Friday) |
 | 9:00 PM | Evening nudge for unfinished chores (daily) |
 | 10:00 PM | Clean the litter box and put the cat to bed (daily) |

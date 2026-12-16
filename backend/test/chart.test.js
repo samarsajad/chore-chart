@@ -88,10 +88,14 @@ test('schedule times and the fixed cat wake-up and bedtime reminders apply to th
     const find = key => chores.find(({ id }) => id === key);
     const rice = find('rice');
     assert.equal(rice.category, 'cooking');
-    assert.equal(rice.time, '12:30');
+    assert.equal(rice.time, '19:00');
     assert.ok(reminderTimes.has(rice.time));
-    assert.equal(reminders(chores, rice.time, rice.person).body, 'Cook rice');
-    assert.equal(reminders(chores, rice.time, people.find(person => person !== rice.person)), null);
+    const groceries = find('groceries');
+    const recipient = people.find(person => person !== rice.person);
+    assert.deepEqual(reminders(chores, rice.time, rice.person).body.split(' · ').sort(),
+      [rice.title, ...(groceries?.person === rice.person ? [groceries.title] : [])].sort());
+    assert.equal(reminders(chores, rice.time, recipient)?.body ?? null,
+      groceries?.person === recipient ? groceries.title : null);
     for (const [id, time] of [
       ['breakfast', '08:00'], ['litter', '22:00'], ['utensils', i < 5 ? '20:30' : '13:00'],
       ...([1, 3, 5].includes(i) ? [['groceries', '19:00']] : []),
