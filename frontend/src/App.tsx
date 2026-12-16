@@ -147,7 +147,7 @@ export function App() {
           <section className="hero" aria-labelledby="hero-title">
             <div className="hero-copy">
               <p className="hero-date"><CalendarDays size={15} /> {dayLabel(today, { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-              <h1 id="hero-title">Home, in<br />good hands.</h1>
+              <h1 id="hero-title">Only a Cxotul doesn't do the chores.</h1>
               <p>Little things add up to a happy home.</p>
             </div>
             <img src="/house-cat.svg" alt="" width="390" height="230" />
