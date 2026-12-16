@@ -103,8 +103,7 @@ export function App() {
   const todaysChores = (todayWeek ?? week)?.days.find(day => day.date === today)?.chores ?? [];
   const names = filter === 'mine' && person ? [person] : people;
   const showingWeek = view === 'week';
-  const scored = (showingWeek ? (week?.days.flatMap(day => day.chores) ?? []) : todaysChores)
-    .filter(chore => !chore.optional);
+  const scored = showingWeek ? (week?.days.flatMap(day => day.chores) ?? []) : todaysChores;
 
   return (
     <div className="layout">
@@ -248,8 +247,8 @@ function ChoreRow({ chore, pending, toggle, compact = false }: {
   const Icon = icons[chore.category];
   const details = [
     compact ? chore.person : categoryNames[chore.category],
-    chore.optional ? 'Optional' : chore.time && timeLabel(chore.time),
-  ].filter(Boolean).join(' · ');
+    timeLabel(chore.time),
+  ].join(' · ');
   return <label className={`chore-row${compact ? ' compact' : ''}${chore.completion ? ' is-done' : ''}`}>
     {!compact && <span className={`chore-icon ${chore.category}`}><Icon size={18} /></span>}
     <span className="chore-copy">

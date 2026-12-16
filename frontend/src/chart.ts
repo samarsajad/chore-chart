@@ -3,8 +3,8 @@ export type Person = (typeof people)[number];
 export type Category = 'cooking' | 'cleaning' | 'cat' | 'shopping';
 export type Completion = { completedBy: Person; completedAt: string };
 export type Chore = {
-  id: string; title: string; time: string | null; category: Category;
-  date: string; person: Person; optional: boolean; completion: Completion | null;
+  id: string; title: string; time: string; category: Category;
+  date: string; person: Person; completion: Completion | null;
 };
 export type Day = { date: string; chores: Chore[] };
 export type Week = { start: string; today: string; timezone: string; days: Day[] };

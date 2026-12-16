@@ -8,16 +8,22 @@ const daily = [
   ['cat-bed', 'Put the cat to bed', '22:00', 'cat'],
 ];
 
-const extras = [
-  { days: [0, 2, 4], chore: ['big-meal', 'Cook a big meal', '18:30', 'cooking'] },
-  { days: [1, 5], chore: ['hall', 'Clean the hall', '16:00', 'cleaning'] },
-  { days: [2, 6], chore: ['kitchen', 'Clean the kitchen', '16:00', 'cleaning'] },
-  { days: [3, 6], chore: ['bedroom', 'Clean the bedroom', '15:00', 'cleaning'] },
-  { days: [5], chore: ['groceries', 'Buy groceries from the market', '10:00', 'shopping'] },
+const rooms = [
+  ['hall', 'the hall', '16:00'],
+  ['kitchen', 'the kitchen', '16:00'],
+  ['bedroom', 'the bedroom', '15:00'],
 ];
+const cleaning = rooms.flatMap(([id, room, afternoonTime]) => [
+  [`${id}-morning`, `Clean ${room} (morning)`, '10:30', 'cleaning'],
+  [id, `Clean ${room} (afternoon)`, afternoonTime, 'cleaning'],
+  [`${id}-evening`, `Clean ${room} (evening)`, '19:30', 'cleaning'],
+]);
 
-const extraGroceries = ['extra-groceries', 'Extra market trip', null, 'shopping'];
-export const reminderTimes = new Set(['08:00', '21:00', ...daily.map(chore => chore[2]), ...extras.map(({ chore }) => chore[2])]);
+const extras = [
+  { days: [0, 2, 4], assignees: [1, 0, 1], chore: ['big-meal', 'Cook a big meal', '18:30', 'cooking'] },
+  { days: [1, 3, 5], assignees: [1, 0, 1], chore: ['groceries', 'Buy groceries from the market', '10:00', 'shopping'] },
+];
+export const reminderTimes = new Set(['08:00', '21:00', ...[...daily, ...cleaning].map(chore => chore[2]), ...extras.map(({ chore }) => chore[2])]);
 const dayMs = 86_400_000;
 const epoch = Date.parse('2025-01-06T00:00:00Z');
 const mod = (number, divisor) => ((number % divisor) + divisor) % divisor;
@@ -44,16 +50,17 @@ export function scheduleDay(date) {
   const days = (Date.parse(date + 'T00:00:00Z') - epoch) / dayMs;
   const weekday = mod(days, 7);
   const phase = mod(Math.floor(days / 7), 2);
-  const build = ([id, title, time, category], person, optional = false) => ({
-    id, title, time, category, date, person: people[person], optional,
+  const build = ([id, title, time, category], person) => ({
+    id, title, time, category, date, person: people[person],
   });
-  const scheduled = daily.map((chore, index) => build(chore, mod(index + weekday + phase, 2)));
-  let extraIndex = extras.reduce((sum, { days }) => sum + days.filter(day => day < weekday).length, 0);
-  for (const { days, chore } of extras) {
-    if (days.includes(weekday)) scheduled.push(build(chore, mod(extraIndex++ + phase, 2)));
+  const cleaner = mod(weekday + phase, 2);
+  const scheduled = daily.map((chore, index) => build(chore, mod(index + cleaner + 1, 2)));
+  scheduled.push(...cleaning.map(chore => build(chore, cleaner)));
+  for (const { days, assignees, chore } of extras) {
+    const slot = days.indexOf(weekday);
+    if (slot !== -1) scheduled.push(build(chore, mod(assignees[slot] + phase, 2)));
   }
-  if (weekday !== 5) scheduled.push(build(extraGroceries, mod(weekday + phase, 2), true));
-  return scheduled.sort((a, b) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99'));
+  return scheduled.sort((a, b) => a.time.localeCompare(b.time));
 }
 
 export function weekStart(date) {
@@ -62,7 +69,7 @@ export function weekStart(date) {
 }
 
 export function reminders(chores, time, person) {
-  const required = chores.filter(chore => !chore.optional && chore.person === person);
+  const required = chores.filter(chore => chore.person === person);
   const remaining = required.filter(chore => !chore.completion);
   const list = items => items.map(({ title }) => title).join(' · ');
   if (time === '08:00' && required.length) {

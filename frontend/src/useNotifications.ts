@@ -43,7 +43,7 @@ export function useNotifications(person: Person | null, week: Week | null) {
     const check = () => {
       const { date, time } = localDateTime(week.timezone);
       const chores = week.days.find(day => day.date === date)?.chores.filter(
-        chore => chore.person === device.person && !chore.optional,
+        chore => chore.person === device.person,
       ) ?? [];
       const titles = chores.filter(chore => time === '08:00' ||
         (!chore.completion && (time === '21:00' || chore.time === time)),
