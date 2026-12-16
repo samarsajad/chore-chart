@@ -9,9 +9,9 @@ A shared, mobile-friendly checklist with a Today view, a Monday–Sunday calenda
 | Every day | Make breakfast, wash utensils, feed the cat, clean the litter box, put the cat to bed |
 | Monday, Wednesday, Friday | Cook one big meal |
 | Monday, Wednesday, Friday | Clean the hall, kitchen, and bedroom. One person cleans all three rooms that day. |
-| Tuesday, Thursday, Saturday | Buy groceries from the market |
+| Tuesday, Thursday, Saturday | Buy groceries from the market and clean the bathroom. One person shops; the other cleans the bathroom. |
 
-Daily chores alternate within the week, and room cleaning alternates on cleaning days. The entire chart swaps people the next week. Each person has 25 checkmarks per week and the same mix of chores across two weeks. Each room has its own checkmark and due time.
+Daily chores alternate within the week, and room cleaning alternates on cleaning days. The entire chart swaps people the next week. One person has 27 checkmarks and the other has 26 each week; over two weeks, each has 53 checkmarks and the same mix of chores. Each room has its own checkmark and due time.
 
 ## Run on your computer
 

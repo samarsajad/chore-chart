@@ -20,6 +20,14 @@ test('weekly menu, daily rotation and two-week balance', () => {
     } else {
       assert.equal(rooms.length, 0);
     }
+    const bathroom = chores.find(({ id }) => id === 'bathroom');
+    const market = chores.find(({ id }) => id === 'groceries');
+    if (market) {
+      assert.ok(bathroom);
+      assert.notEqual(bathroom.person, market.person);
+    } else {
+      assert.equal(bathroom, undefined);
+    }
     for (const chore of chores) {
       const next = scheduleDay(addDays(start, i + 7)).find(({ id }) => id === chore.id);
       assert.ok(next);
@@ -36,12 +44,12 @@ test('weekly menu, daily rotation and two-week balance', () => {
   assert.deepEqual(Object.fromEntries(counts), {
     breakfast: 7, 'feed-cat': 7, litter: 7, utensils: 7, 'cat-bed': 7,
     'big-meal': 3, groceries: 3,
-    hall: 3, kitchen: 3, bedroom: 3,
+    hall: 3, kitchen: 3, bedroom: 3, bathroom: 3,
   });
   assert.deepEqual(week.flatMap((chores, day) => chores.some(({ id }) => id === 'big-meal') ? [day] : []), [0, 2, 4]);
   assert.deepEqual(week.flatMap((chores, day) => chores.some(({ id }) => id === 'groceries') ? [day] : []), [1, 3, 5]);
   assert.deepEqual(cleaners, ['Mufasir', 'Samar', 'Mufasir']);
-  assert.deepEqual(totals, [{ Mufasir: 25, Samar: 25 }, { Mufasir: 25, Samar: 25 }]);
+  assert.deepEqual(totals, [{ Mufasir: 27, Samar: 26 }, { Mufasir: 26, Samar: 27 }]);
   assert.equal(weekStart('2025-01-12'), start);
 });
 
@@ -58,7 +66,11 @@ test('calendar uses household timezone; due and evening reminders skip completed
   assert.deepEqual(reminders(chores, '16:00', cleaner).body.split(' · '), ['Clean the hall', 'Clean the kitchen']);
   assert.equal(reminders(chores, '15:00', cleaner).body, 'Clean the bedroom');
   assert.equal(reminders(chores, '16:00', breakfast.person), null);
-  for (const person of people) assert.equal(reminders(scheduleDay('2025-01-07'), '16:00', person), null);
+  const tuesday = scheduleDay('2025-01-07');
+  assert.equal(reminders(tuesday, '16:00', 'Mufasir').body, 'Clean the bathroom');
+  assert.equal(reminders(tuesday, '16:00', 'Samar'), null);
+  tuesday.find(({ id }) => id === 'bathroom').completion = { completedBy: 'Mufasir' };
+  assert.equal(reminders(tuesday, '16:00', 'Mufasir'), null);
   for (const time of ['10:30', '19:30']) assert.equal(reminderTimes.has(time), false);
 });
 
@@ -89,6 +101,11 @@ test('HTTP schedule, complete/undo, and per-device subscription/test delivery', 
   const [{ chores }] = (await getWeek()).days;
   assert.equal(chores.find(({ id }) => id === 'hall').completion.completedBy, people[0]);
   assert.equal(chores.find(({ id }) => id === 'kitchen').completion, null);
+  const bathroom = '/chores/2025-01-07/bathroom';
+  assert.equal((await call(bathroom, 'PUT', { done: true, person: people[0] })).status, 200);
+  assert.equal((await getWeek()).days[1].chores.find(({ id }) => id === 'bathroom').completion.completedBy, people[0]);
+  assert.equal((await call(bathroom, 'PUT', { done: false, person: people[0] })).status, 200);
+  assert.equal((await getWeek()).days[1].chores.find(({ id }) => id === 'bathroom').completion, null);
   assert.equal((await call('/week?date=2025-02-30')).status, 400);
   assert.equal((await call(path, 'PUT', { done: false, person: people[0] })).status, 200);
   assert.equal((await getWeek()).days[0].chores[0].completion, null);

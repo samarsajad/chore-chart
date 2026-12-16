@@ -15,9 +15,12 @@ const cleaning = [
   ['bedroom', 'Clean the bedroom', '15:00', 'cleaning'],
 ];
 
+const marketDays = [1, 3, 5];
+const marketAssignees = [1, 0, 1];
 const extras = [
   { days: [0, 2, 4], assignees: [1, 0, 1], chore: ['big-meal', 'Cook a big meal', '18:30', 'cooking'] },
-  { days: [1, 3, 5], assignees: [1, 0, 1], chore: ['groceries', 'Buy groceries from the market', '10:00', 'shopping'] },
+  { days: marketDays, assignees: marketAssignees, chore: ['groceries', 'Buy groceries from the market', '10:00', 'shopping'] },
+  { days: marketDays, assignees: marketAssignees.map(person => 1 - person), chore: ['bathroom', 'Clean the bathroom', '16:00', 'cleaning'] },
 ];
 export const reminderTimes = new Set(['08:00', '21:00', ...[...daily, ...cleaning].map(chore => chore[2]), ...extras.map(({ chore }) => chore[2])]);
 const dayMs = 86_400_000;
