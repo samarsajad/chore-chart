@@ -43,10 +43,10 @@ export function useNotifications(person: Person | null, week: Week | null) {
     const check = () => {
       const { date, time } = localDateTime(week.timezone);
       const chores = week.days.find(day => day.date === date)?.chores.filter(
-        chore => chore.person === device.person,
+        chore => chore.person === device.person || chore.person === 'Both',
       ) ?? [];
-      const titles = chores.filter(chore => time === '08:00' ||
-        (!chore.completion && (time === '21:00' || chore.time === time)),
+      const titles = chores.filter(chore => !chore.completion &&
+        (time === '08:00' || time === '21:00' || chore.time === time),
       ).map(chore => chore.title);
       const tag = `${date}/${time}`;
       const reminderKey = `chore-chart-reminders/${device.person}`;

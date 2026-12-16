@@ -31,8 +31,14 @@ test('weekly menu, daily rotation and two-week balance', () => {
     for (const chore of chores) {
       const next = scheduleDay(addDays(start, i + 7)).find(({ id }) => id === chore.id);
       assert.ok(next);
-      assert.notEqual(chore.person, next.person);
       counts.set(chore.id, (counts.get(chore.id) ?? 0) + 1);
+      if (chore.id === 'cat-up') {
+        assert.equal(chore.person, 'Both');
+        assert.equal(next.person, 'Both');
+        assert.equal(chore.time, '07:00');
+        continue;
+      }
+      assert.notEqual(chore.person, next.person);
       totals[0][chore.person]++;
       totals[1][next.person]++;
     }
@@ -42,7 +48,7 @@ test('weekly menu, daily rotation and two-week balance', () => {
     }
   }
   assert.deepEqual(Object.fromEntries(counts), {
-    breakfast: 7, 'feed-cat': 7, litter: 7, utensils: 7, 'cat-bed': 7,
+    breakfast: 7, 'feed-cat': 7, litter: 7, utensils: 7, 'cat-bed': 7, 'cat-up': 7,
     'big-meal': 3, groceries: 3,
     hall: 3, kitchen: 3, bedroom: 3, bathroom: 3,
   });
@@ -57,9 +63,10 @@ test('calendar uses household timezone; due and evening reminders skip completed
   assert.deepEqual(localClock(new Date('2025-01-05T22:00:00Z'), 'Asia/Kolkata'), { date: '2025-01-06', time: '03:30' });
   const chores = scheduleDay('2025-01-06');
   const breakfast = chores.find(({ id }) => id === 'breakfast');
-  assert.match(reminders(chores, '07:30', breakfast.person).body, /breakfast/);
+  assert.match(reminders(chores, '08:00', breakfast.person).body, /breakfast/);
+  assert.equal(reminders(chores, '08:00', breakfast.person).tag, 'morning');
   breakfast.completion = { completedBy: breakfast.person };
-  assert.equal(reminders(chores, '07:30', breakfast.person), null);
+  assert.doesNotMatch(reminders(chores, '08:00', breakfast.person).body, /breakfast/i);
   assert.doesNotMatch(reminders(chores, '21:00', breakfast.person).body, /breakfast/i);
   assert.match(reminders(chores, '21:00', breakfast.person).body, /put the cat to bed/i);
   const cleaner = chores.find(({ id }) => id === 'hall').person;
@@ -71,7 +78,33 @@ test('calendar uses household timezone; due and evening reminders skip completed
   assert.equal(reminders(tuesday, '16:00', 'Samar'), null);
   tuesday.find(({ id }) => id === 'bathroom').completion = { completedBy: 'Mufasir' };
   assert.equal(reminders(tuesday, '16:00', 'Mufasir'), null);
-  for (const time of ['10:30', '19:30']) assert.equal(reminderTimes.has(time), false);
+  for (const time of ['07:30', '10:30', '17:00', '19:30']) assert.equal(reminderTimes.has(time), false);
+});
+
+test('schedule times and shared cat reminders apply to both people until complete', () => {
+  for (let i = 0; i < 7; i++) {
+    const chores = scheduleDay(addDays('2025-01-06', i));
+    const find = key => chores.find(({ id }) => id === key);
+    for (const [id, time] of [
+      ['breakfast', '08:00'], ['litter', '22:00'], ['utensils', i < 5 ? '20:30' : '13:00'],
+      ...([1, 3, 5].includes(i) ? [['groceries', '19:00']] : []),
+    ]) {
+      assert.equal(find(id).time, time);
+      assert.ok(reminderTimes.has(time));
+      assert.ok(reminders(chores, time, find(id).person).body.includes(find(id).title));
+    }
+    const shared = find('cat-up');
+    assert.ok(reminderTimes.has(shared.time));
+    for (const person of people) {
+      assert.equal(reminders(chores, '07:00', person).body, shared.title);
+      for (const time of ['08:00', '21:00']) assert.ok(reminders(chores, time, person).body.includes(shared.title));
+    }
+    shared.completion = { completedBy: people[0] };
+    for (const person of people) {
+      assert.equal(reminders(chores, '07:00', person), null);
+      for (const time of ['08:00', '21:00']) assert.ok(!reminders(chores, time, person).body.includes(shared.title));
+    }
+  }
 });
 
 test('CORS allows configured origins with whitespace, casing, or trailing slashes', async t => {
@@ -111,7 +144,7 @@ test('HTTP schedule, complete/undo, and per-device subscription/test delivery', 
   const { completion } = await (await call(path, 'PUT', { done: true, person: people[1] })).json();
   assert.equal(completion.completedBy, people[1]);
   assert.ok(Number.isFinite(Date.parse(completion.completedAt)));
-  assert.deepEqual((await getWeek()).days[0].chores[0].completion, completion);
+  assert.deepEqual((await getWeek()).days[0].chores.find(({ id }) => id === 'breakfast').completion, completion);
   assert.equal((await call(path.replace('breakfast', 'groceries'), 'PUT', { done: true, person: people[0] })).status, 400);
   const hall = '/chores/2025-01-06/hall';
   assert.equal((await call(hall, 'PUT', { done: true, person: people[0] })).status, 200);
@@ -127,7 +160,19 @@ test('HTTP schedule, complete/undo, and per-device subscription/test delivery', 
   assert.equal((await getWeek()).days[1].chores.find(({ id }) => id === 'bathroom').completion, null);
   assert.equal((await call('/week?date=2025-02-30')).status, 400);
   assert.equal((await call(path, 'PUT', { done: false, person: people[0] })).status, 200);
-  assert.equal((await getWeek()).days[0].chores[0].completion, null);
+  assert.equal((await getWeek()).days[0].chores.find(({ id }) => id === 'breakfast').completion, null);
+  const shared = '/chores/2025-01-06/cat-up';
+  const readShared = async () => (await getWeek()).days[0].chores.filter(({ id }) => id === 'cat-up');
+  const first = await (await call(shared, 'PUT', { done: true, person: people[1] })).json();
+  assert.equal(first.completion.completedBy, people[1]);
+  const second = await (await call(shared, 'PUT', { done: true, person: people[0] })).json();
+  assert.deepEqual(second, first);
+  const sharedChores = await readShared();
+  assert.equal(sharedChores.length, 1);
+  assert.equal(sharedChores[0].person, 'Both');
+  assert.deepEqual(sharedChores[0].completion, first.completion);
+  assert.equal((await call(shared, 'PUT', { done: false, person: people[0] })).status, 200);
+  assert.equal((await readShared())[0].completion, null);
 
   assert.equal((await (await call('/push/config')).json()).publicKey, 'public-key');
   const subscription = {

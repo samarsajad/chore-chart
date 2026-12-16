@@ -7,11 +7,12 @@ A shared, mobile-friendly checklist with a Today view, a Monday–Sunday calenda
 | When | Chores |
 | --- | --- |
 | Every day | Make breakfast, wash utensils, feed the cat, clean the litter box, put the cat to bed |
+| Every day | Take the cat out of bed. This is shared: either person can check it off once for both. |
 | Monday, Wednesday, Friday | Cook one big meal |
 | Monday, Wednesday, Friday | Clean the hall, kitchen, and bedroom. One person cleans all three rooms that day. |
 | Tuesday, Thursday, Saturday | Buy groceries from the market and clean the bathroom. One person shops; the other cleans the bathroom. |
 
-Daily chores alternate within the week, and room cleaning alternates on cleaning days. The entire chart swaps people the next week. One person has 27 checkmarks and the other has 26 each week; over two weeks, each has 53 checkmarks and the same mix of chores. Each room has its own checkmark and due time.
+Assigned daily chores alternate within the week, and room cleaning alternates on cleaning days. The entire chart swaps people the next week. One person has 27 assigned checkmarks and the other has 26 each week; over two weeks, each has 53 assigned checkmarks and the same mix of chores. Shared chores are not counted in either person's total. Each room has its own checkmark and due time.
 
 ## Run on your computer
 
@@ -62,7 +63,25 @@ To try **background push** locally, stop the API and run `npm run vapid` inside 
 | Render / backend | `VAPID_SUBJECT` | Push contact, e.g. `mailto:you@example.com` |
 | Render / backend | `PORT` | Set by Render; local default `3001` |
 
-Reminders run at 8:00 AM (today’s assignments), at the due times on the chart, and at 9:00 PM (unfinished required chores). No due-time alert is sent for a completed chore. If background push isn't available, reminders work in the open chart, with browser notifications when permission is granted. The chart needs network access to sync.
+### Reminder times
+
+All times use the household timezone (Asia/Kolkata by default). Reminders go to the assigned person, or to both people for the shared chore, on each device that has enabled notifications.
+
+| Time | Reminder |
+| --- | --- |
+| 7:00 AM | Take the cat out of bed (shared, daily) |
+| 8:00 AM | Morning summary of unfinished chores, including breakfast for the person assigned to make it (daily, one notification) |
+| 9:00 AM | Feed the cat (daily) |
+| 1:00 PM | Wash utensils (Saturday and Sunday) |
+| 3:00 PM | Clean the bedroom (Monday, Wednesday, Friday) |
+| 4:00 PM | Clean the hall and kitchen (Monday, Wednesday, Friday) or the bathroom (Tuesday, Thursday, Saturday) |
+| 6:30 PM | Cook a big meal (Monday, Wednesday, Friday) |
+| 7:00 PM | Buy groceries from the market (Tuesday, Thursday, Saturday) |
+| 8:30 PM | Wash utensils (Monday–Friday) |
+| 9:00 PM | Evening nudge for unfinished chores (daily, including shared chores if still open) |
+| 10:00 PM | Clean the litter box and put the cat to bed (daily) |
+
+No due-time alert is sent for a completed chore. On iPhone (iOS 16.4+), open the site in Safari, tap **Share → Add to Home Screen**, then launch it from its new icon. Pick your name and tap **Reminders → Enable notifications → Allow**. Use **Send test notification** to check the setup. If you previously denied permission, check **Settings → Notifications → Chore Chart**. If background push isn't available, reminders work in the open chart, with browser notifications when permission is granted. The chart needs network access to sync.
 
 ## Checks
 

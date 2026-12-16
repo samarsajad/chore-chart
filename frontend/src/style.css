@@ -72,6 +72,8 @@ h2 { font: 400 clamp(26px, 4vw, 37px)/1.1 Georgia, serif; letter-spacing: -.035e
 .filters button { border: 0; background: transparent; font-size: 11px; font-weight: 700; padding: 7px 10px; border-radius: 6px; color: var(--muted); }
 .filters button.active { background: #fffefa; color: var(--green); box-shadow: 0 1px 2px #243b3020; }
 .daily-grid { display: grid; gap: 12px; }
+.shared-card { grid-column: 1 / -1; }
+.shared-avatar { background: #e9efdf; color: var(--green); }
 .day-person, .week-day { background: var(--white); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .card-head { display: flex; align-items: center; gap: 9px; border-bottom: 1px solid var(--line); padding: 10px 12px; background: #fbfbf5; }
 .card-head h3 { font-size: 14px; }

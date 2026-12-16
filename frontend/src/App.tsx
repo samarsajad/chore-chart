@@ -101,6 +101,7 @@ export function App() {
 
   const today = week?.today ?? localDateTime('Asia/Kolkata').date;
   const todaysChores = (todayWeek ?? week)?.days.find(day => day.date === today)?.chores ?? [];
+  const sharedChores = todaysChores.filter(chore => chore.person === 'Both');
   const names = filter === 'mine' && person ? [person] : people;
   const showingWeek = view === 'week';
   const scored = showingWeek ? (week?.days.flatMap(day => day.chores) ?? []) : todaysChores;
@@ -188,6 +189,12 @@ export function App() {
             {!showingWeek && !loading && !loadError && (
               <>
                 <div className="daily-grid">
+                  {sharedChores.length > 0 && <section className="day-person shared-card" aria-label="Shared chores">
+                    <div className="card-head"><span className="avatar shared-avatar"><PawPrint size={15} /></span><h3>Shared chores</h3></div>
+                    {sharedChores.map(chore => (
+                      <ChoreRow key={choreKey(chore)} chore={chore} pending={pending[choreKey(chore)]} toggle={toggle} />
+                    ))}
+                  </section>}
                   {names.map(name => <section key={name} className="day-person" aria-label={`${name}’s chores`}>
                     <div className="card-head"><span className={`avatar ${tone(name)}`}>{name[0]}</span><h3>{name}</h3></div>
                     {todaysChores.filter(chore => chore.person === name).map(chore => (
@@ -209,7 +216,7 @@ export function App() {
                 {!loading && <div className="week-grid" aria-label="Weekly calendar">
                   {week.days.map(day => <section key={day.date} className={day.date === today ? 'week-day current-day' : 'week-day'} aria-label={dayLabel(day.date, { weekday: 'long', month: 'long', day: 'numeric' })}>
                     <div className="week-day-head"><p>{dayLabel(day.date, { weekday: 'short' })}</p><strong>{dayLabel(day.date, { day: 'numeric' })}</strong>{day.date === today && <span>Today</span>}</div>
-                    {day.chores.filter(chore => names.includes(chore.person)).map(chore => (
+                    {day.chores.filter(chore => chore.person === 'Both' || names.includes(chore.person)).map(chore => (
                       <ChoreRow key={choreKey(chore)} chore={chore} compact pending={pending[choreKey(chore)]} toggle={toggle} />
                     ))}
                   </section>)}
@@ -246,7 +253,7 @@ function ChoreRow({ chore, pending, toggle, compact = false }: {
 }) {
   const Icon = icons[chore.category];
   const details = [
-    compact ? chore.person : categoryNames[chore.category],
+    chore.person === 'Both' ? 'Both' : compact ? chore.person : categoryNames[chore.category],
     timeLabel(chore.time),
   ].join(' · ');
   return <label className={`chore-row${compact ? ' compact' : ''}${chore.completion ? ' is-done' : ''}`}>
@@ -257,7 +264,7 @@ function ChoreRow({ chore, pending, toggle, compact = false }: {
       {chore.completion && <small title={new Date(chore.completion.completedAt).toLocaleString()}>Done by {chore.completion.completedBy}</small>}
     </span>
     <span className="check-control">
-      <input type="checkbox" aria-label={`${chore.title} for ${chore.person}`} checked={Boolean(chore.completion)} disabled={pending} onChange={() => toggle(chore)} />
+      <input type="checkbox" aria-label={`${chore.title} for ${chore.person === 'Both' ? 'both people' : chore.person}`} checked={Boolean(chore.completion)} disabled={pending} onChange={() => toggle(chore)} />
       <span className="check-decoration"><Check size={15} strokeWidth={3} /></span>
     </span>
   </label>;
