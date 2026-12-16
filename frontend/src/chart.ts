@@ -4,7 +4,7 @@ export type Category = 'cooking' | 'cleaning' | 'cat' | 'shopping';
 export type Completion = { completedBy: Person; completedAt: string };
 export type Chore = {
   id: string; title: string; time: string; category: Category;
-  date: string; person: Person | 'Both'; completion: Completion | null;
+  date: string; person: Person; completion: Completion | null;
 };
 export type Day = { date: string; chores: Chore[] };
 export type Week = { start: string; today: string; timezone: string; days: Day[] };

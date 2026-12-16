@@ -1,6 +1,5 @@
 export const people = ['Mufasir', 'Samar'];
 
-const sharedDaily = ['cat-up', 'Take the cat out of bed', '07:00', 'cat'];
 const weekendUtensilsTime = '13:00';
 const daily = [
   ['breakfast', 'Make breakfast', '08:00', 'cooking'],
@@ -8,6 +7,7 @@ const daily = [
   ['feed-cat', 'Feed the cat', '09:00', 'cat'],
   ['litter', 'Clean the litter box', '22:00', 'cat'],
   ['cat-bed', 'Put the cat to bed', '22:00', 'cat'],
+  ['cat-up', 'Take the cat out of bed', '09:00', 'cat'],
 ];
 
 const cleaningDays = [0, 2, 4];
@@ -25,7 +25,7 @@ const extras = [
   { days: marketDays, assignees: marketAssignees.map(person => 1 - person), chore: ['bathroom', 'Clean the bathroom', '16:00', 'cleaning'] },
 ];
 export const reminderTimes = new Set(['08:00', '21:00', weekendUtensilsTime,
-  ...[sharedDaily, ...daily, ...cleaning].map(chore => chore[2]), ...extras.map(({ chore }) => chore[2])]);
+  ...[...daily, ...cleaning].map(chore => chore[2]), ...extras.map(({ chore }) => chore[2])]);
 const dayMs = 86_400_000;
 const epoch = Date.parse('2025-01-06T00:00:00Z');
 const mod = (number, divisor) => ((number % divisor) + divisor) % divisor;
@@ -56,7 +56,6 @@ export function scheduleDay(date) {
     id, title, time: id === 'utensils' && weekday >= 5 ? weekendUtensilsTime : time, category, date, person,
   });
   const scheduled = daily.map((chore, index) => build(chore, people[mod(index + weekday + phase + 1, 2)]));
-  scheduled.push(build(sharedDaily, 'Both'));
   const cleaningSlot = cleaningDays.indexOf(weekday);
   if (cleaningSlot !== -1) {
     const cleaner = people[mod(cleaningSlot + phase, 2)];
@@ -75,7 +74,7 @@ export function weekStart(date) {
 }
 
 export function reminders(chores, time, person) {
-  const remaining = chores.filter(chore => !chore.completion && (chore.person === person || chore.person === 'Both'));
+  const remaining = chores.filter(chore => !chore.completion && chore.person === person);
   const list = items => items.map(({ title }) => title).join(' · ');
   if (time === '08:00' && remaining.length) {
     return { title: `Good morning, ${person}!`, body: list(remaining), tag: 'morning' };
