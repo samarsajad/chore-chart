@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import test from 'node:test';
+import { addDays, localClock, people, reminders, scheduleDay, weekStart } from '../src/schedule.js';
+import { createApp } from '../src/server.js';
+import { createStore } from '../src/store.js';
+
+test('weekly menu, daily rotation and two-week balance', () => {
+  const start = '2025-01-06';
+  const week = Array.from({ length: 7 }, (_, i) => scheduleDay(addDays(start, i)));
+  const counts = new Map();
+  for (const [i, chores] of week.entries()) {
+    for (const chore of chores) {
+      const next = scheduleDay(addDays(start, i + 7)).find(({ id }) => id === chore.id);
+      assert.ok(next);
+      assert.notEqual(chore.person, next.person);
+      counts.set(chore.id, (counts.get(chore.id) ?? 0) + 1);
+    }
+    if (i < 6) {
+      const next = week[i + 1].find(({ id }) => id === 'breakfast');
+      assert.notEqual(chores.find(({ id }) => id === 'breakfast').person, next.person);
+    }
+  }
+  assert.deepEqual(Object.fromEntries(counts), {
+    breakfast: 7, 'feed-cat': 7, litter: 7, utensils: 7, 'cat-bed': 7,
+    'big-meal': 3, hall: 2, kitchen: 2, bedroom: 2, groceries: 1, 'extra-groceries': 6,
+  });
+  assert.deepEqual(week.flatMap((chores, day) => chores.some(({ id }) => id === 'big-meal') ? [day] : []), [0, 2, 4]);
+  assert.equal(weekStart('2025-01-12'), start);
+});
+
+test('calendar uses household timezone; due and evening reminders skip completed chores', () => {
+  assert.deepEqual(localClock(new Date('2025-01-05T22:00:00Z'), 'Asia/Kolkata'), { date: '2025-01-06', time: '03:30' });
+  const chores = scheduleDay('2025-01-06');
+  const breakfast = chores.find(({ id }) => id === 'breakfast');
+  assert.match(reminders(chores, '07:30', breakfast.person).body, /breakfast/);
+  breakfast.completion = { completedBy: breakfast.person };
+  assert.equal(reminders(chores, '07:30', breakfast.person), null);
+  assert.doesNotMatch(reminders(chores, '21:00', breakfast.person).body, /breakfast/i);
+  assert.match(reminders(chores, '21:00', breakfast.person).body, /put the cat to bed/i);
+});
+
+test('HTTP schedule, complete/undo, and per-device subscription/test delivery', async t => {
+  const store = await createStore({});
+  const sent = [];
+  const push = { publicKey: 'public-key', send: async (...args) => sent.push(args) };
+  const { app } = createApp({ store, push, timezone: 'Asia/Kolkata', frontendOrigin: 'http://localhost:5173' });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const call = (path, method = 'GET', body) => fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const getWeek = async () => (await call('/week?date=2025-01-06')).json();
+  const week = await getWeek();
+  assert.equal(week.days.length, 7);
+  const path = '/chores/2025-01-06/breakfast';
+  const { completion } = await (await call(path, 'PUT', { done: true, person: people[1] })).json();
+  assert.equal(completion.completedBy, people[1]);
+  assert.ok(Number.isFinite(Date.parse(completion.completedAt)));
+  assert.deepEqual((await getWeek()).days[0].chores[0].completion, completion);
+  assert.equal((await call(path.replace('breakfast', 'hall'), 'PUT', { done: true, person: people[0] })).status, 400);
+  assert.equal((await call('/week?date=2025-02-30')).status, 400);
+  assert.equal((await call(path, 'PUT', { done: false, person: people[0] })).status, 200);
+  assert.equal((await getWeek()).days[0].chores[0].completion, null);
+
+  assert.equal((await (await call('/push/config')).json()).publicKey, 'public-key');
+  const subscription = {
+    endpoint: 'https://fcm.googleapis.com/fcm/send/demo',
+    keys: { auth: 'a'.repeat(22), p256dh: 'a'.repeat(87) },
+  };
+  const setup = await call('/push/subscriptions', 'POST', { person: people[0], subscription });
+  assert.equal(setup.status, 201);
+  const { id } = await setup.json();
+  assert.equal((await call(`/push/subscriptions/${id}/test`, 'POST')).status, 204);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0][0], subscription);
+  assert.match(sent[0][1].title, /Mufasir/);
+  assert.equal((await call(`/push/subscriptions/${id}`, 'DELETE')).status, 204);
+  assert.equal((await call(`/push/subscriptions/${id}/test`, 'POST')).status, 404);
+});

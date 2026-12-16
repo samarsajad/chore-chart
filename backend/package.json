@@ -1,0 +1,21 @@
+{
+  "name": "chore-chart-api",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env --watch src/server.js",
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "build": "node --check src/server.js && node --check src/schedule.js && node --check src/store.js && node --check src/push.js",
+    "test": "node --test",
+    "vapid": "web-push generate-vapid-keys --json"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.1.0",
+    "node-cron": "^4.2.1",
+    "pg": "^8.16.3",
+    "web-push": "^3.6.7"
+  }
+}

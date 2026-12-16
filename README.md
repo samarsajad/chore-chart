@@ -1,0 +1,77 @@
+# Chore Chart · Mufasir & Samar
+
+A shared, mobile-friendly checklist with a Today view, a Monday–Sunday calendar, per-person progress, and opt-in reminders. Pick your name first, then tap a chore to check it off or undo it. Both people can help with any chore; the checkmark records who actually did it. Progress is counted against the assigned person's required chores.
+
+## What’s on the chart
+
+| When | Chores |
+| --- | --- |
+| Every day | Make breakfast, wash utensils, feed the cat, clean the litter box, put the cat to bed |
+| Monday, Wednesday, Friday | Cook one big meal |
+| Tuesday, Saturday | Clean the hall |
+| Wednesday, Sunday | Clean the kitchen |
+| Thursday, Sunday | Clean the bedroom |
+| Saturday | Buy groceries from the market; optional extra trips are shown on other days |
+
+Daily assignments alternate within the week, and the entire chart swaps people the next week. This gives both people equal required chore counts and the same mix of tasks across two weeks; the same person can have a daily task on both sides of the Sunday–Monday boundary. Optional trips do not affect progress or trigger reminders.
+
+## Run on your computer
+
+Install [Node.js](https://nodejs.org/) 22.12+ and open two terminals in this repository.
+
+**Terminal 1 (API, port 3001):**
+
+```sh
+cd backend
+npm ci
+npm run dev
+```
+
+**Terminal 2 (web app, port 5173):**
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). Nothing else is required to try the chart. Without a database URL, the API writes to `backend/.data/chores.json`, which persists across local restarts and is ignored by Git.
+
+To try **background push** locally, stop the API and run `npm run vapid` inside `backend`. Copy `backend/.env.example` to `backend/.env`, uncomment the three VAPID entries, paste the generated keys and set `VAPID_SUBJECT` to `mailto:` followed by your email address. Restart the API. Keep the private key private; never commit the `.env` file or put the private key in Vercel.
+
+## Deploy on Vercel and Render
+
+1. **Push this repo to your own GitHub repository.** Both deployment services should use that same repository. Generate one VAPID key pair by running `npm ci` and then `npm run vapid` in `backend`. Keep the keys handy; replacing them later requires people to re-enable notifications.
+2. **Create a Vercel project.** From the dashboard, import the repo, use the **Vite** preset, and set **Root Directory** to `frontend`. Use Node 22.x or newer. You can deploy once to reserve its production URL; the chart won't load until the next steps are done. Copy your production origin, for example `https://your-chart.vercel.app`.
+3. **Create a Render Blueprint.** In Render, select **New → Blueprint** and choose the same repo. The root `render.yaml` defines the backend and its Postgres database. Set `FRONTEND_ORIGIN` to the exact Vercel origin (no trailing slash), paste the three VAPID values when prompted, then deploy. Render supplies `DATABASE_URL` from its database. Check that `https://your-api.onrender.com/health` returns `{"ok":true}`.
+4. **Connect Vercel to Render.** In the Vercel project's **Settings → Environment Variables**, add `VITE_API_URL` for Production with the public Render URL, e.g. `https://your-api.onrender.com` (omit `/api`). Redeploy so Vite embeds that value in the build. If you add a custom frontend domain, update `FRONTEND_ORIGIN` in Render; multiple exact origins can be comma-separated.
+5. **Try it on both devices.** Pick a name, finish and undo a chore, and open **Reminders → Enable notifications → Send test notification**. Each device subscribes separately. On iPhone/iPad (iOS/iPadOS 16.4+), first use Safari’s **Share → Add to Home Screen**, then open the installed app before enabling push. In your browser check its Install menu (where available) to add the app to your home screen or dock.
+
+**Render free tier:** free web services can sleep when idle, and reminders scheduled while the service is asleep are not replayed. Free Postgres is time-limited (check your Render dashboard for the expiry). For dependable background reminders/persistent production data, upgrade the web service to an always-on paid instance and use a paid database before the free database expires.
+
+**Privacy:** the name selector is not a login. This is one shared chart; anyone who can reach the public API can see or change chores. Do not put sensitive information in it. Add real authentication and authorization before using it for a private or multi-household deployment; CORS does not provide access control.
+
+### Environment variables
+
+| Where | Variable | Purpose |
+| --- | --- | --- |
+| Vercel / frontend | `VITE_API_URL` | Public origin of the Render API; local default `http://localhost:3001` |
+| Render / backend | `DATABASE_URL` | Postgres connection string; omit locally for the file store |
+| Render / backend | `FRONTEND_ORIGIN` | Allowed frontend origins; local default `http://localhost:5173` |
+| Render / backend | `TZ` | Household schedule and reminders timezone; default `Asia/Kolkata` |
+| Render / backend | `VAPID_PUBLIC_KEY` | Generated public key used for device subscription |
+| Render / backend | `VAPID_PRIVATE_KEY` | Generated private key used to send push; backend only |
+| Render / backend | `VAPID_SUBJECT` | Push contact, e.g. `mailto:you@example.com` |
+| Render / backend | `PORT` | Set by Render; local default `3001` |
+
+Reminders run at 8:00 AM (today’s assignments), at the due times on the chart, and at 9:00 PM (unfinished required chores). No due-time alert is sent for a completed chore. If background push isn't available, reminders work in the open chart, with browser notifications when permission is granted. The chart needs network access to sync.
+
+## Checks
+
+```sh
+cd backend
+npm run build
+npm test
+cd ../frontend
+npm run build
+```
