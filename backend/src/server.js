@@ -7,6 +7,7 @@ import { rateLimit } from 'express-rate-limit';
 import { addDays, isDate, localClock, people, scheduleDay, weekStart } from './schedule.js';
 import { createStore } from './store.js';
 import { createPush, deliver, startReminders, validSubscription } from './push.js';
+import { allocatePaybacks, assignmentChanges, cancelTransfer, createTransfers, transferLog } from './transfers.js';
 
 export function createApp({ store, push, timezone, frontendOrigin, trustProxy = false }) {
   const app = express();
@@ -19,26 +20,72 @@ export function createApp({ store, push, timezone, frontendOrigin, trustProxy = 
   app.use(express.json({ limit: '8kb' }));
   app.use('/api', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
-  async function loadDays(start, count) {
-    const rows = await store.completions(start, addDays(start, count - 1));
-    const byKey = new Map(rows.map(({ date, id, ...completion }) => [`${date}/${id}`, completion]));
-    return Array.from({ length: count }, (_, index) => {
-      const date = addDays(start, index);
-      return { date, chores: scheduleDay(date).map(chore => ({
-        ...chore, completion: byKey.get(`${date}/${chore.id}`) ?? null,
-      })) };
+  const householdToday = () => localClock(new Date(), timezone).date;
+
+  async function loadDays(start, count, today, includeTransfers = false) {
+    return store.chart(async (records, completions) => {
+      await allocatePaybacks(records, completions, today);
+      const changes = assignmentChanges(records);
+      const rows = await completions(start, addDays(start, count - 1));
+      const byKey = new Map(rows.map(({ date, id, ...completion }) => [`${date}/${id}`, completion]));
+      const days = Array.from({ length: count }, (_, index) => {
+        const date = addDays(start, index);
+        return { date, chores: scheduleDay(date).map(chore => ({
+          ...chore, ...changes.get(`${date}/${chore.id}`), completion: byKey.get(`${date}/${chore.id}`) ?? null,
+        })) };
+      });
+      return { days, ...(includeTransfers ? { transfers: await transferLog(records, completions) } : {}) };
     });
   }
 
   app.get('/health', (_req, res) => res.json({ ok: true }));
   app.get('/api/week', async (req, res) => {
-    const today = localClock(new Date(), timezone).date;
+    const today = householdToday();
     const date = req.query.date ?? today;
     if (!isDate(date) || date < '1900-01-08' || date > '9999-12-24') {
       return res.status(400).json({ error: 'Choose a valid date.' });
     }
     const start = weekStart(date);
-    res.json({ today, timezone, start, days: await loadDays(start, 7) });
+    res.json({ today, timezone, start, ...await loadDays(start, 7, today, true) });
+  });
+
+  app.post('/api/transfers', async (req, res) => {
+    const result = await store.chart((records, completions) =>
+      createTransfers(records, completions, householdToday(), req.body ?? {}));
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    const { created } = result;
+    res.status(201).json({ transfers: created });
+    if (push) void notifyTransfer(created).catch(error => {
+      console.error('Transfer notification failed:', error.code ?? error.name);
+    });
+  });
+
+  async function notifyTransfer(created) {
+    const [{ from, to, chore, id }] = created;
+    const count = created.length;
+    const dates = [...new Set(created.flatMap(({ payback }) => payback ? [payback.date] : []))].sort();
+    const remaining = created.filter(({ payback }) => !payback).length;
+    const body = [
+      dates.length ? `You’ll hand back ${count - remaining} on ${dates.join(', ')}.` : '',
+      remaining ? `${remaining} more to hand back when available.` : '',
+    ].filter(Boolean).join(' ');
+    const results = await Promise.allSettled((await store.subscriptions()).filter(record => record.person === to)
+      .map(record => deliver(push, store, record, {
+        title: `${from} transferred ${count} ${count === 1 ? 'chore' : 'chores'} to you`, body,
+        tag: `transfer/${id}`, date: chore.date,
+      })));
+    for (const result of results) {
+      if (result.status === 'rejected') console.error('Transfer push failed:', result.reason.statusCode ?? result.reason.code ?? 'unknown');
+    }
+  }
+
+  app.delete('/api/transfers/:id', async (req, res) => {
+    const { person } = req.body ?? {};
+    if (!people.includes(person)) return res.status(400).json({ error: 'Choose your name first.' });
+    const result = await store.chart((records, completions) =>
+      cancelTransfer(records, completions, householdToday(), req.params.id, person));
+    if (result.error) return res.status(result.status).json({ error: result.error });
+    res.sendStatus(204);
   });
 
   app.put('/api/chores/:date/:id', async (req, res) => {
@@ -97,7 +144,7 @@ export function createApp({ store, push, timezone, frontendOrigin, trustProxy = 
     console.error('Request failed:', error.code ?? error.name);
     res.status(500).json({ error: 'Something went wrong. Please try again.' });
   });
-  return { app, loadDay: async date => (await loadDays(date, 1))[0].chores };
+  return { app, loadDay: async date => (await loadDays(date, 1, householdToday())).days[0].chores };
 }
 
 async function main() {

@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { addDays, localClock, people, reminders, reminderTimes, scheduleDay, weekStart } from '../src/schedule.js';
 import { createApp } from '../src/server.js';
 import { createStore } from '../src/store.js';
+import { allocatePaybacks } from '../src/transfers.js';
 
 test('weekly menu, daily rotation and two-week balance', () => {
   const start = '2025-01-06';
@@ -187,4 +191,102 @@ test('HTTP schedule, complete/undo, and per-device subscription/test delivery', 
   assert.match(sent[0][1].title, /Mufasir/);
   assert.equal((await call(`/push/subscriptions/${id}`, 'DELETE')).status, 204);
   assert.equal((await call(`/push/subscriptions/${id}/test`, 'POST')).status, 404);
+});
+
+test('transfers persist, reassign reminders, allocate unique paybacks and can be cancelled before completion', { timeout: 10_000 }, async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'chore-chart-'));
+  const config = { dataFile: join(dir, 'chart.json'), databaseUrl: process.env.TEST_DATABASE_URL };
+  const store = await createStore(config);
+  t.after(async () => { await store.close(); await rm(dir, { recursive: true, force: true }); });
+  const sent = [];
+  let delivered;
+  const notification = new Promise(resolve => { delivered = resolve; });
+  const push = { send: async (subscription, message) => { sent.push({ subscription, message }); delivered(); } };
+  const timezone = 'Asia/Kolkata';
+  const { app, loadDay } = createApp({ store, push, timezone, frontendOrigin: 'http://localhost:5173' });
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => server.close());
+  await once(server, 'listening');
+  const call = (path, method = 'GET', body) => fetch(`http://127.0.0.1:${server.address().port}/api${path}`, {
+    method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const today = localClock(new Date(), timezone).date;
+  const [{ person: giver }] = scheduleDay(today);
+  const receiver = people.find(person => person !== giver);
+  const chores = scheduleDay(today).filter(chore => chore.person === giver).slice(0, 2);
+  for (const person of people) {
+    await store.saveSubscription({ id: person, person, subscription: { endpoint: `https://example.org/${person}` } });
+  }
+  const submit = (chores, person = giver) => call('/transfers', 'POST', { person, chores, reason: 'Tired' });
+  const complete = ({ date, id }, person, done = true) => call(`/chores/${date}/${id}`, 'PUT', { done, person });
+  assert.equal((await submit(chores, receiver)).status, 409);
+  assert.equal((await submit([{ ...chores[0], date: addDays(today, -1) }])).status, 400);
+  await complete(chores[0], giver);
+  assert.equal((await submit(chores)).status, 409);
+  assert.equal((await (await call('/week')).json()).transfers.length, 0);
+  await complete(chores[0], giver, false);
+  const response = await submit(chores);
+  assert.equal(response.status, 201);
+  const { transfers: [first, second] } = await response.json();
+  await notification;
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].subscription.endpoint, new RegExp(receiver + '$'));
+  assert.match(sent[0].message.title, /transferred 2 chores/);
+  assert.notDeepEqual(first.payback, second.payback);
+  for (const transfer of [first, second]) {
+    assert.equal(transfer.chore.id, transfer.payback.id);
+    assert.ok(transfer.payback.date > today && transfer.payback.date <= addDays(today, 14));
+  }
+  const moved = (await loadDay(today)).find(chore => chore.id === first.chore.id);
+  assert.equal(moved.person, receiver);
+  assert.deepEqual(moved.assignment, { kind: 'transfer', from: giver });
+  assert.match(reminders([moved], moved.time, receiver).body, new RegExp(moved.title));
+  assert.equal(reminders([moved], moved.time, giver), null);
+  assert.equal((await loadDay(first.payback.date)).find(chore => chore.id === first.payback.id).person, giver);
+  assert.equal((await submit([first.chore], receiver)).status, 409);
+  assert.equal((await submit([first.payback])).status, 409);
+
+  const reopened = await createStore(config);
+  try {
+    assert.deepEqual(await reopened.chart(records => records), [first, second]);
+  } finally {
+    await reopened.close();
+  }
+  const cancel = (id, person = giver) => call(`/transfers/${id}`, 'DELETE', { person });
+  assert.equal((await cancel(first.id, receiver)).status, 404);
+  await complete(first.payback, giver);
+  assert.equal((await cancel(first.id)).status, 409);
+  await complete(first.payback, giver, false);
+  assert.equal((await cancel(first.id)).status, 204);
+  assert.equal((await loadDay(today)).find(chore => chore.id === first.chore.id).person, giver);
+  assert.equal((await loadDay(first.payback.date)).find(chore => chore.id === first.payback.id).person, receiver);
+  await complete(second.chore, receiver);
+  assert.equal((await cancel(second.id)).status, 409);
+  const { transfers } = await (await call('/week')).json();
+  assert.equal(transfers.length, 1);
+  assert.equal(transfers[0].canCancel, false);
+});
+
+test('paybacks prefer matching category before earliest available and retry outstanding balances', async () => {
+  const today = '2025-01-06';
+  const chore = scheduleDay(today).find(chore => chore.id === 'hall');
+  const record = { from: 'Mufasir', to: 'Samar', chore, payback: null };
+  const future = (start, end) => {
+    const chores = [];
+    for (let date = start; date <= end; date = addDays(date, 1)) chores.push(...scheduleDay(date));
+    return chores.filter(item => item.person === record.to);
+  };
+  await allocatePaybacks([record], async (start, end) => future(start, end), today);
+  assert.equal(record.payback, null);
+  const tomorrow = addDays(today, 1);
+  const eligible = future(addDays(tomorrow, 1), addDays(tomorrow, 14));
+  const categoryMatch = eligible.find(item => item.category === 'cleaning' && item.id !== chore.id);
+  await allocatePaybacks([record], async () => eligible.filter(item => item.id === chore.id), tomorrow);
+  assert.equal(record.payback.id, categoryMatch.id);
+  assert.equal(record.payback.date, categoryMatch.date);
+  record.payback = null;
+  await allocatePaybacks([record], async () => eligible.filter(item => item.category === 'cleaning'), tomorrow);
+  const fallback = eligible.find(item => item.category !== 'cleaning');
+  assert.equal(record.payback.id, fallback.id);
+  assert.equal(record.payback.date, fallback.date);
 });

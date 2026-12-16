@@ -2,6 +2,8 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import pg from 'pg';
 
+const completionKey = (date, id) => `${date}/${id}`;
+
 export async function createStore({ databaseUrl, dataFile }) {
   if (databaseUrl) {
     const pool = new pg.Pool({ connectionString: databaseUrl });
@@ -16,32 +18,59 @@ export async function createStore({ databaseUrl, dataFile }) {
           id text PRIMARY KEY, endpoint text UNIQUE NOT NULL,
           person text NOT NULL, subscription jsonb NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS chart_transfers (
+          singleton boolean PRIMARY KEY CHECK (singleton), records jsonb NOT NULL
+        );
+        INSERT INTO chart_transfers VALUES (true, '[]') ON CONFLICT DO NOTHING;
       `);
     } catch (error) {
       await pool.end();
       throw error;
     }
     pool.on('error', error => console.error('Idle database connection error:', error.code));
-    return {
-      async completions(start, end) {
-        const { rows } = await pool.query(`
+    async function transact(run) {
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const { rows: [{ records }] } = await client.query('SELECT records FROM chart_transfers WHERE singleton FOR UPDATE');
+        const result = await run(client, records);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        await client.query('ROLLBACK');
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
+    async function completions(client, start, end) {
+        const { rows } = await client.query(`
           SELECT chore_date AS date, chore_id AS id, completed_by AS "completedBy",
                  completed_at AS "completedAt"
           FROM completions WHERE chore_date BETWEEN $1 AND $2
         `, [start, end]);
         return rows;
-      },
-      async complete(date, id, completedBy) {
-        const { rows } = await pool.query(`
+    }
+    return {
+      chart: run => transact(async (client, records) => {
+        const before = JSON.stringify(records);
+        const result = await run(records, (start, end) => completions(client, start, end));
+        const after = JSON.stringify(records);
+        if (after !== before) {
+          await client.query('UPDATE chart_transfers SET records = $1 WHERE singleton', [after]);
+        }
+        return result;
+      }),
+      complete: (date, id, completedBy) => transact(async client => {
+        const { rows } = await client.query(`
           INSERT INTO completions VALUES ($1, $2, $3, $4)
           ON CONFLICT (chore_date, chore_id) DO UPDATE SET chore_id = EXCLUDED.chore_id
           RETURNING completed_by AS "completedBy", completed_at AS "completedAt"
         `, [date, id, completedBy, new Date().toISOString()]);
         return rows[0];
-      },
-      async undo(date, id) {
-        await pool.query('DELETE FROM completions WHERE chore_date = $1 AND chore_id = $2', [date, id]);
-      },
+      }),
+      undo: (date, id) => transact(client =>
+        client.query('DELETE FROM completions WHERE chore_date = $1 AND chore_id = $2', [date, id])),
       async saveSubscription(record) {
         await pool.query(`
           INSERT INTO push_subscriptions VALUES ($1, $2, $3, $4)
@@ -70,12 +99,13 @@ export async function createStore({ databaseUrl, dataFile }) {
       await mkdir(dirname(dataFile), { recursive: true });
     }
   }
+  data.transfers ??= [];
   let pending = Promise.resolve();
-  const update = mutate => {
+  const update = (mutate, changed = () => true) => {
     const next = pending.then(async () => {
       const copy = structuredClone(data);
-      const result = mutate(copy);
-      if (dataFile) {
+      const result = await mutate(copy);
+      if (dataFile && changed(data, copy)) {
         const temp = dataFile + '.tmp';
         await writeFile(temp, JSON.stringify(copy), { mode: 0o600 });
         await rename(temp, dataFile);
@@ -87,16 +117,16 @@ export async function createStore({ databaseUrl, dataFile }) {
     return next;
   };
   return {
-    async completions(start, end) {
-      return Object.values(data.completions).filter(row => row.date >= start && row.date <= end);
-    },
+    chart: run => update(copy => run(copy.transfers, async (start, end) =>
+      Object.values(copy.completions).filter(row => row.date >= start && row.date <= end)),
+    (before, after) => JSON.stringify(before.transfers) !== JSON.stringify(after.transfers)),
     complete: (date, id, completedBy) => update(copy => {
-      const row = copy.completions[`${date}/${id}`] ??= {
+      const row = copy.completions[completionKey(date, id)] ??= {
         date, id, completedBy, completedAt: new Date().toISOString(),
       };
       return { completedBy: row.completedBy, completedAt: row.completedAt };
     }),
-    undo: (date, id) => update(copy => { delete copy.completions[`${date}/${id}`]; }),
+    undo: (date, id) => update(copy => { delete copy.completions[completionKey(date, id)]; }),
     saveSubscription: record => update(copy => {
       for (const [id, previous] of Object.entries(copy.subscriptions)) {
         if (previous.subscription.endpoint === record.subscription.endpoint) delete copy.subscriptions[id];

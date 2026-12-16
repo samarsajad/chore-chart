@@ -7,6 +7,7 @@ import {
   api, dayLabel, localDateTime, people, shift, timeLabel, type Chore, type Completion, type Person, type Week,
 } from './chart';
 import { useNotifications } from './useNotifications';
+import { TransferDialog, TransferHistory } from './Transfers';
 
 const initialDate = new URLSearchParams(window.location.search).get('date') ?? '';
 const storedPerson = localStorage.getItem('chore-chart-person');
@@ -27,6 +28,7 @@ export function App() {
   const [actionError, setActionError] = useState('');
   const [pending, setPending] = useState<Record<string, boolean>>({});
   const [settings, setSettings] = useState(false);
+  const [transferring, setTransferring] = useState(false);
   const notifications = useNotifications(person, todayWeek);
 
   const load = useCallback(async (date: string, signal?: AbortSignal) => {
@@ -92,6 +94,7 @@ export function App() {
       });
       setWeek(apply);
       setTodayWeek(apply);
+      if (chore.assignment) await refreshAfterTransfer();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Could not update this chore.');
     } finally {
@@ -104,6 +107,18 @@ export function App() {
   const names = filter === 'mine' && person ? [person] : people;
   const showingWeek = view === 'week';
   const scored = showingWeek ? (week?.days.flatMap(day => day.chores) ?? []) : todaysChores;
+  const eligible = scored.filter(chore => chore.date >= today && chore.person === person &&
+    !chore.completion && !chore.assignment && !pending[choreKey(chore)]);
+
+  async function refreshAfterTransfer() {
+    setActionError('');
+    try {
+      await load(requestedDate);
+      if (requestedDate) setTodayWeek(await api<Week>('/week'));
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Could not refresh the chore chart.');
+    }
+  }
 
   return (
     <div className="layout">
@@ -178,6 +193,11 @@ export function App() {
             </div>
 
             {actionError && <p className="notice error" role="alert">{actionError}</p>}
+            {!loading && !loadError && <div className="transfer-tools">
+              <button className="outline" disabled={!eligible.length} onClick={() => setTransferring(true)}>Transfer chores</button>
+              {!person && <small>Pick your name to transfer chores.</small>}
+              {person && !eligible.length && <small>No unfinished, unmoved chores of yours in this view.</small>}
+            </div>}
             {!notifications.device?.id && notifications.note.startsWith('Reminder:') && <p className="notice" role="status">{notifications.note}</p>}
             {loadError && <div className="notice error" role="alert">{loadError} <button className="text-button" onClick={() => {
               setLoading(true);
@@ -216,6 +236,7 @@ export function App() {
                 </div>}
               </>
             )}
+            {week?.transfers?.length ? <TransferHistory transfers={week.transfers} person={person} refresh={refreshAfterTransfer} /> : null}
           </section>
           <footer><PawPrint size={14} /> Small acts of care, every day. <span>Times: {week?.timezone.replaceAll('_', ' ') ?? 'Asia/Kolkata'}</span></footer>
         </div>
@@ -237,6 +258,7 @@ export function App() {
         {notifications.note && <p className="notice" role="status">{notifications.note}</p>}
         {notifications.error && <p className="notice error" role="alert">{notifications.error}</p>}
       </dialog>}
+      {transferring && person && <TransferDialog chores={eligible} person={person} close={() => setTransferring(false)} refresh={refreshAfterTransfer} />}
     </div>
   );
 }
@@ -254,6 +276,8 @@ function ChoreRow({ chore, pending, toggle, compact = false }: {
     <span className="chore-copy">
       <span className="chore-title">{chore.title}</span>
       <small>{details}</small>
+      {chore.assignment && <small className="assignment-tag">{chore.assignment.kind === 'transfer'
+        ? `From ${chore.assignment.from}` : `Payback to ${chore.person}`}</small>}
       {chore.completion && <small title={new Date(chore.completion.completedAt).toLocaleString()}>Done by {chore.completion.completedBy}</small>}
     </span>
     <span className="check-control">

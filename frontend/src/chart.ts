@@ -2,12 +2,18 @@ export const people = ['Mufasir', 'Samar'] as const;
 export type Person = (typeof people)[number];
 export type Category = 'cooking' | 'cleaning' | 'cat' | 'shopping';
 export type Completion = { completedBy: Person; completedAt: string };
+type ChoreInstance = { date: string; id: string; title: string };
+export type Transfer = {
+  id: string; from: Person; to: Person; chore: ChoreInstance;
+  payback: ChoreInstance | null; reason: string; canCancel: boolean;
+};
 export type Chore = {
   id: string; title: string; time: string; category: Category;
   date: string; person: Person; completion: Completion | null;
+  assignment?: { kind: 'transfer' | 'payback'; from: Person };
 };
 export type Day = { date: string; chores: Chore[] };
-export type Week = { start: string; today: string; timezone: string; days: Day[] };
+export type Week = { start: string; today: string; timezone: string; days: Day[]; transfers: Transfer[] };
 
 const apiBase = (import.meta.env.VITE_API_URL || 'http://localhost:3001').replace(/\/$/, '');
 
